@@ -206,6 +206,7 @@ function settle(i) {
 
 let turns = 0;
 function arrived(i) {
+	aim = null;
 	at = i;
 	settle(i);
 	const pages = pair(i).map((n) => n + 1);
@@ -257,7 +258,7 @@ seek.oninput = () => ($('count').textContent = `${seek.value} / ${total}`);
 seek.onchange = () => (spreadOf(seek.value - 1) === at ? arrived(at) : goTo(seek.value - 1));
 addEventListener('keydown', (e) => {
 	if (!flip || cropping || $('shot').open || $('sheet').open || e.target.matches('input, select') || e.ctrlKey || e.metaKey || e.altKey) return;
-	if (e.key === 'Escape' && zoom) return setZoom(0);
+	if (e.key === 'Escape' && zoom) return (wheel = null, setZoom(0));
 	if (zoom && e.key.startsWith('Arrow')) return; // arrows move around the enlarged page
 	const d = { ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 }[e.key];
 	if (d) { e.preventDefault(); step(d); }
@@ -300,21 +301,41 @@ const levels = [1.7, 2.6, 3.8], MOST = 5;
 let zoom = 0; // how many times larger than the page on screen; 0 = not enlarged
 let tiles = []; // { i, el, page, task, area } for each enlarged page
 
+/** The place on screen taken by the page or pages on view. */
+function pagesRect() {
+	const all = (zoom && tiles.length ? tiles.map((t) => t.el) : pair(at).map((i) => leaves[i])).map((el) => el.getBoundingClientRect());
+	const left = Math.min(...all.map((a) => a.left));
+	return { left, top: all[0].top, width: Math.max(...all.map((a) => a.right)) - left, height: all[0].height };
+}
+/** Which spot of the pages lies under a point, in shares of their width and height. */
+function spotAt({ x, y }) {
+	const a = pagesRect();
+	return [clamp((x - a.left) / a.width, 0, 1), clamp((y - a.top) / a.height, 0, 1)];
+}
+function bringSpot([u, v], { x, y }) {
+	const a = pagesRect();
+	zoomBox.scrollBy(a.left + u * a.width - x, a.top + v * a.height - y);
+}
+
 /** Enlarge, keeping the spot under `point` (by default the middle of the view) where it is. */
 function setZoom(z, point, settled = true) {
+	const spot = point && (point.spot ?? spotAt(point));
 	const was = zoom;
 	zoom = z < 1.05 && settled ? 0 : Math.min(z, MOST);
 	$('zoomout').disabled = !zoom;
 	$('zoomin').disabled = zoom >= levels.at(-1);
 	zoomBox.hidden = !zoom;
 	if (!zoom) return dropTiles();
-	if (!was) return drawZoom(!point, point);
-	const view = zoomBox.getBoundingClientRect(), row = zoomBox.firstChild;
-	point ??= { x: view.left + view.width / 2, y: view.top + view.height / 2 };
-	const a = row.getBoundingClientRect(), x = (point.x - a.left) / a.width, y = (point.y - a.top) / a.height;
+	if (!was) {
+		drawZoom(!point);
+		if (point) bringSpot(spot, point);
+		return;
+	}
+	const view = zoomBox.getBoundingClientRect();
+	const held = point ?? { x: view.left + view.width / 2, y: view.top + view.height / 2 };
+	const keep = spot ?? spotAt(held);
 	tiles.forEach(({ el }) => sizeTile(el));
-	const b = row.getBoundingClientRect();
-	zoomBox.scrollBy(b.left + x * b.width - point.x, b.top + y * b.height - point.y);
+	bringSpot(keep, held);
 	if (settled) sharpen();
 }
 const sizeTile = (el) => (el.style.cssText = `width:${pageW * zoom}px;height:${(pageW * zoom) / ratio}px`);
@@ -326,12 +347,11 @@ function dropTiles() {
 }
 
 /** Show the pages on view enlarged: first the picture at hand, then the part in view drawn sharp from the PDF. */
-function drawZoom(top, point) {
+function drawZoom(top) {
 	const old = zoomBox.firstChild;
 	const mid = top || !old
 		? [0.5, 0]
 		: [(zoomBox.scrollLeft + zoomBox.clientWidth / 2) / zoomBox.scrollWidth, (zoomBox.scrollTop + zoomBox.clientHeight / 2) / zoomBox.scrollHeight];
-	const page = book.getBoundingClientRect();
 	dropTiles();
 	const row = document.createElement('div');
 	tiles = pair(at).map((i) => {
@@ -344,13 +364,7 @@ function drawZoom(top, point) {
 		return { i, el };
 	});
 	zoomBox.replaceChildren(row);
-	if (point) {
-		const r = row.getBoundingClientRect();
-		const x = clamp((point.x - page.left) / page.width, 0, 1), y = clamp((point.y - page.top) / page.height, 0, 1);
-		zoomBox.scrollBy(r.left + x * r.width - point.x, r.top + y * r.height - point.y);
-	} else {
-		zoomBox.scrollTo(mid[0] * zoomBox.scrollWidth - zoomBox.clientWidth / 2, mid[1] * zoomBox.scrollHeight - zoomBox.clientHeight / 2);
-	}
+	zoomBox.scrollTo(mid[0] * zoomBox.scrollWidth - zoomBox.clientWidth / 2, mid[1] * zoomBox.scrollHeight - zoomBox.clientHeight / 2);
 	sharpen();
 }
 
@@ -401,8 +415,8 @@ async function sharpenTile(tile) {
 		throw e;
 	}
 }
-$('zoomin').onclick = () => setZoom(levels.find((l) => l > zoom + 0.05) ?? levels.at(-1));
-$('zoomout').onclick = () => setZoom(levels.findLast((l) => l < zoom - 0.05) ?? 0);
+$('zoomin').onclick = () => (wheel = null, setZoom(levels.find((l) => l > zoom + 0.05) ?? levels.at(-1)));
+$('zoomout').onclick = () => (wheel = null, setZoom(levels.findLast((l) => l < zoom - 0.05) ?? 0));
 
 // Two fingers. The browser's own pinch would only stretch the picture on screen and blur it.
 let pinch = null;
@@ -428,6 +442,34 @@ for (const type of ['touchend', 'touchcancel']) {
 		if (zoom) setZoom(zoom);
 	}, { capture: true });
 }
+// Mouse wheel: up enlarges at the pointer, down makes smaller. It glides there instead of jumping.
+let wheel = null; // { to, point } while gliding
+let aim = null;   // the spot being enlarged; kept until the pointer moves, as a small page cannot always follow it at once
+stage.addEventListener('pointermove', () => (aim = null));
+stage.addEventListener('pointerdown', () => (aim = null));
+stage.addEventListener('wheel', (e) => {
+	if (!flip || cropping) return;
+	e.preventDefault(); // also stops Ctrl + wheel from enlarging the whole website
+	if (turning || pinch || !e.deltaY) return;
+	const amount = clamp(e.deltaY * (e.deltaMode ? 33 : 1), -150, 150) * (e.ctrlKey ? 4 : 1); // laptops send a pinch as small Ctrl + wheel steps
+	const gliding = !!wheel;
+	const to = clamp((wheel?.to ?? (zoom || 1)) * Math.exp(-clamp(amount, -200, 200) * 0.002), 1, MOST);
+	if (!zoom && to === 1) return;
+	aim ??= spotAt({ x: e.clientX, y: e.clientY });
+	wheel = { to, point: { x: e.clientX, y: e.clientY, spot: aim } };
+	if (!gliding) requestAnimationFrame(glide);
+}, { passive: false });
+function glide() {
+	if (!wheel) return;
+	const { to, point } = wheel, now = zoom || 1;
+	if (Math.abs(to - now) > 0.01) {
+		setZoom(now + (to - now) * 0.3, point, false);
+		return requestAnimationFrame(glide);
+	}
+	wheel = null;
+	setZoom(to, point);
+}
+
 document.addEventListener('gesturestart', (e) => e.preventDefault()); // older iPhones
 
 // Drag with the mouse to move around; touch screens scroll by themselves.
@@ -463,7 +505,7 @@ function pagesOnView() {
 }
 
 function startCrop() {
-	if (turning) return;
+	if (turning || wheel) return;
 	cropping = true;
 	cropBox.hidden = false;
 	$('cropbar').style.setProperty('--bar', $('tools').offsetHeight + 'px');
