@@ -36,9 +36,13 @@ function vbm_box( $post ) {
 			<th>PDF</th>
 			<td>
 				<input type="hidden" id="vbm-pdf" name="vbm_pdf" value="<?php echo esc_attr( $pdf ); ?>">
-				<button type="button" class="button button-primary" id="vbm-pick-pdf">Choose PDF</button>
+				<input type="file" id="vbm-file" accept="application/pdf,.pdf" hidden>
+				<button type="button" class="button button-primary" id="vbm-upload">Upload PDF from this computer</button>
+				<button type="button" class="button" id="vbm-pick-pdf">Choose from Media Library</button>
 				<span id="vbm-pdf-name"><?php echo $pdf ? esc_html( basename( (string) get_attached_file( $pdf ) ) ) : ''; ?></span>
-				<p class="description">One magazine page per PDF page, not two pages side by side. This website accepts files up to <?php echo esc_html( size_format( wp_max_upload_size() ) ); ?>.</p>
+				<p><progress id="vbm-progress" max="1" value="0" style="width:100%;max-width:420px" hidden></progress></p>
+				<p id="vbm-status" role="status"></p>
+				<p class="description">Any size works. Files over 40 MB are first made into a lighter version for the web on this computer; your own file is not changed. One magazine page per PDF page, not two pages side by side.</p>
 			</td>
 		</tr>
 		<tr>
@@ -47,7 +51,7 @@ function vbm_box( $post ) {
 				<input type="hidden" id="vbm-cover" name="vbm_cover" value="<?php echo esc_attr( $cover ); ?>">
 				<div id="vbm-cover-view"><?php echo $cover ? wp_get_attachment_image( $cover, 'medium' ) : ''; ?></div>
 				<button type="button" class="button" id="vbm-pick-cover">Use a different picture</button>
-				<p class="description" id="vbm-status" role="status">The first page of the PDF becomes the cover automatically.</p>
+				<p class="description">The first page of the PDF becomes the cover automatically.</p>
 			</td>
 		</tr>
 	</table>
@@ -71,6 +75,9 @@ add_action(
 				'ver'   => VBM_VERSION,
 				'media' => rest_url( 'wp/v2/media' ),
 				'nonce' => wp_create_nonce( 'wp_rest' ),
+				'ajax'  => admin_url( 'admin-ajax.php' ),
+				'token' => wp_create_nonce( 'vbm_piece' ),
+				'piece' => vbm_piece_size(),
 			)
 		);
 	}

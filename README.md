@@ -21,7 +21,7 @@ If the page says "not found", open Settings > Permalinks and press Save once. Pe
 Magazines > Add magazine: type the name and year, choose the PDF, publish. The cover is made from the first page. The address is the year, for example `/magazine/2026/`. A second magazine in the same year gets `/magazine/2026-2/`.
 
 - Export the PDF as single pages, not two-page spreads.
-- The form shows the largest file your hosting accepts. Ask your host to raise `upload_max_filesize` and `post_max_size` if your PDFs are bigger.
+- Any file size works. Files over 40 MB are first turned into a lighter web version in the editor's browser (one 2000 pixel wide JPEG per page), then sent in pieces of up to 4 MB, so the hosting's upload limits do not need changing. Use a computer, not a phone, for this. The original file is not uploaded.
 - The reader downloads a PDF in parts, so long magazines open quickly. This needs a host that supports range requests, which Apache and nginx do by default.
 
 ## Change things
