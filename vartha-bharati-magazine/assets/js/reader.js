@@ -265,8 +265,20 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('hashchange', () => flip && goTo(+location.hash.slice(2) - 1 || 0));
 
-// Swipes. The library guesses the direction from where a slow swipe has got to, and often guesses wrong,
-// so it never sees the touch; taps still reach it as clicks.
+// A click beside the book turns the page: left goes back, right goes on. A click on the pages does nothing.
+const beside = (e) => (e.target.closest('.leaf') ? 0 : e.clientX < desk.getBoundingClientRect().left + desk.clientWidth / 2 ? -1 : 1);
+let pressed = 0; // where the press began: a drag across the pages also ends in a click
+desk.addEventListener('pointerdown', (e) => (pressed = beside(e)));
+desk.addEventListener('click', (e) => {
+	const d = flip && beside(e);
+	if (d && d === pressed) step(d);
+});
+desk.addEventListener('pointermove', (e) => {
+	const d = flip ? beside(e) : 0;
+	desk.style.cursor = d && !$(d < 0 ? 'prev' : 'next').disabled ? 'pointer' : '';
+});
+
+// Swipes, for phones and tablets.
 function watchSwipes() {
 	let from = null;
 	book.addEventListener('touchstart', (e) => {
@@ -583,6 +595,7 @@ async function open() {
 		minWidth: 1, minHeight: 1, maxWidth: 4000, maxHeight: 6000,
 		autoSize: false, showCover: true, startPage: at,
 		flippingTime: turnTime(), maxShadowOpacity: 0.45, mobileScrollSupport: false,
+		useMouseEvents: false, // clicks on the pages do nothing; see below
 	});
 	flip.getSettings().minWidth = single ? 1e5 : 1;
 	flip.on('flip', ({ data }) => arrived(data));

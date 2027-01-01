@@ -95,7 +95,7 @@
 #book::before,#book::after{content:"";position:absolute;top:3px;bottom:3px;width:0;background:repeating-linear-gradient(90deg,#f6f2f1 0 1px,#b9aeab 1px 2px);transition:width .5s}
 #book::before{right:100%;width:var(--l,0)}
 #book::after{left:100%;width:var(--r,0)}
-.leaf{background:#fff;overflow:hidden;cursor:pointer;user-select:none;-webkit-user-select:none}
+.leaf{background:#fff;overflow:hidden;cursor:default;user-select:none;-webkit-user-select:none}
 .leaf>div{position:absolute;inset:0;display:grid;place-items:center;color:#b9aeab;font-size:2rem;font-weight:700}
 .vbm .leaf img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff;-webkit-user-drag:none;pointer-events:none}
 /* the fold in the middle */
