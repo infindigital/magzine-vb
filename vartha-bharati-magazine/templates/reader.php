@@ -18,7 +18,7 @@ $library  = get_post_type_archive_link( VBM_TYPE );
 $button   = function ( $id, $icon, $label, $attrs = '' ) {
 	printf( '<button type="button" id="%s" aria-label="%2$s" title="%2$s" %3$s>%4$s</button>', esc_attr( $id ), esc_attr( $label ), $attrs, vbm_icon( $icon ) ); // phpcs:ignore
 };
-vbm_page_start( 'vbm-reader' );
+vbm_page_start( vbm_embedded() ? 'vbm-reader vbm-embed' : 'vbm-reader' );
 ?>
 <header class="top">
 	<a class="logo" href="<?php echo esc_url( $library ); ?>"><img src="<?php echo esc_url( vbm_logo_url() ); ?>" alt="ವಾರ್ತಾಭಾರತಿ"></a>
@@ -67,6 +67,7 @@ vbm_page_start( 'vbm-reader' );
 			?>
 		<a href="<?php echo esc_url( $issue['pdf'] ); ?>" download aria-label="<?php echo esc_attr( vbm_s( 'download' ) ); ?>" title="<?php echo esc_attr( vbm_s( 'download' ) ); ?>"><?php echo vbm_icon( 'down' ); // phpcs:ignore ?></a>
 		<?php endif; ?>
+		<a id="bigger" href="<?php echo esc_url( $issue['url'] ); ?>" target="_top"<?php echo vbm_embedded() ? '' : ' hidden'; ?>><?php echo vbm_icon( 'full' ) . '<span>' . esc_html( vbm_s( 'bigger' ) ) . '</span>'; // phpcs:ignore ?></a>
 	</div>
 </div>
 <dialog id="sheet" aria-label="<?php echo esc_attr( vbm_s( 'pages' ) ); ?>">

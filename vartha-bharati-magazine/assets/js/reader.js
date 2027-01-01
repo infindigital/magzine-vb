@@ -10,6 +10,12 @@ let at = 0;                        // first page on show, counted from 0
 let single = false;                // one page at a time (phones held upright)
 let pageW = 0;                     // width of one page on screen, in CSS pixels
 
+// Inside the magazine page: say when there is something to show, and fetch little until the reader turns a page.
+const embedded = document.body.classList.contains('vbm-embed') && parent !== window;
+let touched = !embedded;
+const tell = (state) => embedded && parent.postMessage({ vbm: state }, location.origin);
+$('bigger')?.addEventListener('click', (e) => (e.currentTarget.href = e.currentTarget.href.split('#')[0] + location.hash));
+
 /* ---------- sound ---------- */
 let soundOn = localStorage.getItem('vbm-sound') !== 'off';
 let audio, clips = [], lastClip = -1;
@@ -84,7 +90,7 @@ const toUrl = (canvas) => new Promise((done) => canvas.toBlob((b) => {
 }, 'image/jpeg', 0.9));
 
 function near() {
-	const order = [0, 1, 2, 3, -1, -2, 4, 5, -3, -4, 6, 7];
+	const order = touched ? [0, 1, 2, 3, -1, -2, 4, 5, -3, -4, 6, 7] : [0, 1, 2];
 	return order.map((d) => at + d).filter((i) => i >= 0 && i < total);
 }
 
@@ -390,7 +396,7 @@ async function open() {
 	flip.getSettings().minWidth = single ? 1e5 : 1;
 	flip.on('flip', ({ data }) => arrived(data));
 	flip.on('changeState', ({ data }) => {
-		if (data === 'flipping' || data === 'user_fold') rustle();
+		if (data === 'flipping' || data === 'user_fold') { touched = true; rustle(); }
 		if (data === 'flipping') {
 			const back = flip.getRender().getDirection() === 1;
 			settle(heading ?? (back ? spreadOf(at - 1) : at + pair(at).length));
@@ -401,11 +407,13 @@ async function open() {
 	watchSwipes();
 	await ready(pair(at));
 	stage.classList.remove('is-loading');
+	tell('ready');
 	new ResizeObserver(layout).observe(desk);
 }
 
 open().catch((e) => {
 	console.error(e);
+	tell('failed');
 	$('tools').hidden = true;
 	$('fail').hidden = false;
 });

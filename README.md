@@ -24,6 +24,8 @@ Magazines > Add magazine: type the name and year, choose the PDF, publish. The c
 - Any file size works. Files over 40 MB are first turned into a lighter web version in the editor's browser (one 2000 pixel wide JPEG per page), then sent in pieces of up to 4 MB, so the hosting's upload limits do not need changing. Use a computer, not a phone, for this. The original file is not uploaded.
 - The reader downloads a PDF in parts, so long magazines open quickly. This needs a host that supports range requests, which Apache and nginx do by default.
 
+The magazine page shows a working flipbook of the chosen year. It loads only the first three pages until a reader turns one. If it cannot load, the still cover stays and opens the full reader.
+
 ## Change things
 
 - Magazines > Settings: logo, page-turning sound, main website link, download button, and using the magazine page as the home page (for a site such as `magazine.example.com`).

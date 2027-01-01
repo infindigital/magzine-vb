@@ -25,6 +25,17 @@ add_filter(
 	99
 );
 
+/** The small reader shown inside the magazine page. */
+function vbm_embedded() {
+	return isset( $_GET['vbm_embed'] ) && 'reader' === vbm_view(); // phpcs:ignore
+}
+add_filter(
+	'show_admin_bar',
+	function ( $show ) {
+		return did_action( 'wp' ) && vbm_embedded() ? false : $show;
+	}
+);
+
 /** Keep the theme's styles and scripts off these pages so nothing can break the layout. */
 add_action(
 	'wp_enqueue_scripts',
