@@ -120,7 +120,9 @@ add_filter(
 		}
 		$id   = isset( $postarr['ID'] ) ? (int) $postarr['ID'] : 0;
 		$live = $id && in_array( get_post_status( $id ), array( 'publish', 'future', 'private' ), true );
-		if ( ! $live ) {
+		// An address that is just a year follows the year field; WordPress forwards the old one.
+		$stale = preg_match( '/^(\d{4})(-\d+)?$/', $data['post_name'], $m ) && (int) $m[1] !== absint( $_POST['vbm_year'] ); // phpcs:ignore
+		if ( ! $live || $stale ) {
 			$data['post_name'] = wp_unique_post_slug( (string) absint( $_POST['vbm_year'] ), $id, $data['post_status'], VBM_TYPE, 0 ); // phpcs:ignore
 		}
 		return $data;
