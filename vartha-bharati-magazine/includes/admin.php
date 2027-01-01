@@ -1,0 +1,208 @@
+<?php
+/**
+ * The upload form, the magazine list and the settings screen.
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+add_filter(
+	'enter_title_here',
+	function ( $text, $post ) {
+		return VBM_TYPE === $post->post_type ? 'Magazine name, as readers will see it' : $text;
+	},
+	10,
+	2
+);
+
+add_action(
+	'add_meta_boxes_' . VBM_TYPE,
+	function () {
+		add_meta_box( 'vbm', 'Magazine file', 'vbm_box', VBM_TYPE, 'normal', 'high' );
+	}
+);
+
+function vbm_box( $post ) {
+	$pdf   = (int) get_post_meta( $post->ID, '_vbm_pdf', true );
+	$year  = (int) get_post_meta( $post->ID, '_vbm_year', true );
+	$cover = (int) get_post_thumbnail_id( $post->ID );
+	wp_nonce_field( 'vbm_save', 'vbm_nonce' );
+	?>
+	<table class="form-table" role="presentation">
+		<tr>
+			<th><label for="vbm-year">Year</label></th>
+			<td><input type="number" id="vbm-year" name="vbm_year" min="1900" max="2100" required value="<?php echo esc_attr( $year ? $year : wp_date( 'Y' ) ); ?>"></td>
+		</tr>
+		<tr>
+			<th>PDF</th>
+			<td>
+				<input type="hidden" id="vbm-pdf" name="vbm_pdf" value="<?php echo esc_attr( $pdf ); ?>">
+				<button type="button" class="button button-primary" id="vbm-pick-pdf">Choose PDF</button>
+				<span id="vbm-pdf-name"><?php echo $pdf ? esc_html( basename( (string) get_attached_file( $pdf ) ) ) : ''; ?></span>
+				<p class="description">One magazine page per PDF page, not two pages side by side. This website accepts files up to <?php echo esc_html( size_format( wp_max_upload_size() ) ); ?>.</p>
+			</td>
+		</tr>
+		<tr>
+			<th>Cover</th>
+			<td>
+				<input type="hidden" id="vbm-cover" name="vbm_cover" value="<?php echo esc_attr( $cover ); ?>">
+				<div id="vbm-cover-view"><?php echo $cover ? wp_get_attachment_image( $cover, 'medium' ) : ''; ?></div>
+				<button type="button" class="button" id="vbm-pick-cover">Use a different picture</button>
+				<p class="description" id="vbm-status" role="status">The first page of the PDF becomes the cover automatically.</p>
+			</td>
+		</tr>
+	</table>
+	<?php
+}
+
+add_action(
+	'admin_enqueue_scripts',
+	function () {
+		$screen = get_current_screen();
+		if ( VBM_TYPE !== $screen->post_type || ! in_array( $screen->base, array( 'post', VBM_TYPE . '_page_vbm-settings' ), true ) ) {
+			return;
+		}
+		wp_enqueue_media();
+		wp_enqueue_script( 'vbm-admin', VBM_URL . 'assets/js/admin.js', array( 'media-editor' ), VBM_VERSION, true );
+		wp_localize_script(
+			'vbm-admin',
+			'VBM_ADMIN',
+			array(
+				'pdfjs' => VBM_URL . 'assets/vendor/pdfjs/',
+				'ver'   => VBM_VERSION,
+				'media' => rest_url( 'wp/v2/media' ),
+				'nonce' => wp_create_nonce( 'wp_rest' ),
+			)
+		);
+	}
+);
+
+add_action(
+	'save_post_' . VBM_TYPE,
+	function ( $id ) {
+		if ( ! isset( $_POST['vbm_nonce'] ) || ! wp_verify_nonce( sanitize_key( $_POST['vbm_nonce'] ), 'vbm_save' ) ) {
+			return;
+		}
+		if ( ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) || wp_is_post_revision( $id ) || ! current_user_can( 'edit_post', $id ) ) {
+			return;
+		}
+		$year = isset( $_POST['vbm_year'] ) ? min( 2100, max( 1900, absint( $_POST['vbm_year'] ) ) ) : (int) wp_date( 'Y' );
+		update_post_meta( $id, '_vbm_year', $year );
+
+		$pdf = isset( $_POST['vbm_pdf'] ) ? absint( $_POST['vbm_pdf'] ) : 0;
+		if ( $pdf && 'application/pdf' === get_post_mime_type( $pdf ) ) {
+			update_post_meta( $id, '_vbm_pdf', $pdf );
+		}
+		$cover = isset( $_POST['vbm_cover'] ) ? absint( $_POST['vbm_cover'] ) : 0;
+		if ( $cover && wp_attachment_is_image( $cover ) ) {
+			// Not set_post_thumbnail(): that refuses when image support is off in the theme.
+			update_post_meta( $id, '_thumbnail_id', $cover );
+		}
+	}
+);
+
+/** Short web address: /magazine/2026/ instead of a long encoded Kannada title. */
+add_filter(
+	'wp_insert_post_data',
+	function ( $data, $postarr ) {
+		if ( VBM_TYPE !== $data['post_type'] || empty( $_POST['vbm_year'] ) || ! in_array( $data['post_status'], array( 'publish', 'future', 'private' ), true ) ) { // phpcs:ignore
+			return $data;
+		}
+		$id   = isset( $postarr['ID'] ) ? (int) $postarr['ID'] : 0;
+		$live = $id && in_array( get_post_status( $id ), array( 'publish', 'future', 'private' ), true );
+		if ( ! $live ) {
+			$data['post_name'] = wp_unique_post_slug( (string) absint( $_POST['vbm_year'] ), $id, $data['post_status'], VBM_TYPE, 0 ); // phpcs:ignore
+		}
+		return $data;
+	},
+	10,
+	2
+);
+
+/* ---------- list ---------- */
+
+add_filter(
+	'manage_' . VBM_TYPE . '_posts_columns',
+	function () {
+		return array(
+			'cb'        => '<input type="checkbox">',
+			'vbm_cover' => 'Cover',
+			'title'     => 'Magazine',
+			'vbm_year'  => 'Year',
+			'vbm_pdf'   => 'PDF',
+		);
+	}
+);
+add_action(
+	'manage_' . VBM_TYPE . '_posts_custom_column',
+	function ( $column, $id ) {
+		if ( 'vbm_cover' === $column ) {
+			echo wp_get_attachment_image( (int) get_post_thumbnail_id( $id ), array( 60, 80 ), false, array( 'style' => 'width:60px;height:auto' ) );
+		} elseif ( 'vbm_year' === $column ) {
+			echo esc_html( get_post_meta( $id, '_vbm_year', true ) );
+		} elseif ( 'vbm_pdf' === $column ) {
+			$file = get_attached_file( (int) get_post_meta( $id, '_vbm_pdf', true ) );
+			echo $file ? esc_html( basename( $file ) ) : '<strong>No PDF yet, so readers cannot see this magazine</strong>';
+		}
+	},
+	10,
+	2
+);
+
+/* ---------- settings ---------- */
+
+add_action(
+	'admin_menu',
+	function () {
+		add_submenu_page( 'edit.php?post_type=' . VBM_TYPE, 'Magazine settings', 'Settings', 'manage_options', 'vbm-settings', 'vbm_settings_page' );
+	}
+);
+add_action(
+	'admin_init',
+	function () {
+		register_setting(
+			'vbm',
+			'vbm_settings',
+			array(
+				'sanitize_callback' => function ( $in ) {
+					$in = is_array( $in ) ? $in : array();
+					return array(
+						'logo'     => esc_url_raw( $in['logo'] ?? '' ),
+						'sound'    => esc_url_raw( $in['sound'] ?? '' ),
+						'home'     => esc_url_raw( $in['home'] ?? '' ) ?: home_url( '/' ),
+						'download' => empty( $in['download'] ) ? 0 : 1,
+						'front'    => empty( $in['front'] ) ? 0 : 1,
+					);
+				},
+			)
+		);
+	}
+);
+
+function vbm_settings_page() {
+	$s = vbm_settings();
+	?>
+	<div class="wrap">
+		<h1>Magazine settings</h1>
+		<p>Your magazine page: <a href="<?php echo esc_url( get_post_type_archive_link( VBM_TYPE ) ); ?>"><?php echo esc_html( get_post_type_archive_link( VBM_TYPE ) ); ?></a></p>
+		<form method="post" action="options.php">
+			<?php settings_fields( 'vbm' ); ?>
+			<table class="form-table" role="presentation">
+				<tr><th><label for="vbm-logo">Logo</label></th><td>
+					<input type="url" class="regular-text" id="vbm-logo" name="vbm_settings[logo]" value="<?php echo esc_attr( $s['logo'] ); ?>">
+					<button type="button" class="button" data-vbm-pick="image" data-for="vbm-logo">Choose picture</button>
+					<p class="description">Leave empty to use the built-in Vartha Bharati logo. A PNG at least 620 pixels wide with a transparent background looks sharpest.</p></td></tr>
+				<tr><th><label for="vbm-sound">Page-turning sound</label></th><td>
+					<input type="url" class="regular-text" id="vbm-sound" name="vbm_settings[sound]" value="<?php echo esc_attr( $s['sound'] ); ?>">
+					<button type="button" class="button" data-vbm-pick="audio" data-for="vbm-sound">Choose sound</button>
+					<p class="description">Leave empty to use the built-in paper sound. An MP3 under one second works best.</p></td></tr>
+				<tr><th><label for="vbm-home">Main website address</label></th><td>
+					<input type="url" class="regular-text" id="vbm-home" name="vbm_settings[home]" value="<?php echo esc_attr( $s['home'] ); ?>"></td></tr>
+				<tr><th>Options</th><td>
+					<label><input type="checkbox" name="vbm_settings[download]" value="1" <?php checked( $s['download'] ); ?>> Show a PDF download button in the reader</label><br>
+					<label><input type="checkbox" name="vbm_settings[front]" value="1" <?php checked( $s['front'] ); ?>> Use the magazine page as the home page of this website</label></td></tr>
+			</table>
+			<?php submit_button( 'Save settings' ); ?>
+		</form>
+	</div>
+	<?php
+}
