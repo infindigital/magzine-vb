@@ -33,8 +33,14 @@ add_action(
 		if ( ! $id || $offset < 0 || $total < 1 || empty( $_FILES['piece']['tmp_name'] ) || ! is_uploaded_file( $_FILES['piece']['tmp_name'] ) ) { // phpcs:ignore
 			wp_send_json_error( 'The server did not receive this part of the file.', 400 );
 		}
+		$key  = wp_hash( get_current_user_id() . '|' . $id );
+		$done = get_transient( 'vbm_done_' . $key );
+		if ( $done ) {
+			// The file was finished but the browser never got the answer.
+			wp_send_json_success( $done );
+		}
 		$dir  = vbm_parts_dir();
-		$part = $dir . '/' . wp_hash( get_current_user_id() . '|' . $id ) . '.part';
+		$part = $dir . '/' . $key . '.part';
 
 		if ( 0 === $offset ) {
 			// Clear out uploads that were abandoned more than a day ago.
@@ -45,10 +51,11 @@ add_action(
 			}
 		}
 
-		$out = fopen( $part, 'cb' ); // phpcs:ignore
-		if ( ! $out || ! flock( $out, LOCK_EX ) ) {
-			wp_send_json_error( 'The server could not save the file. Its disk may be full.', 500 );
+		$out = @fopen( $part, 'cb' ); // phpcs:ignore
+		if ( ! $out ) {
+			wp_send_json_error( 'WordPress is not allowed to save files in ' . $dir . '. Ask your hosting to make the uploads folder writable.', 507 );
 		}
+		flock( $out, LOCK_EX ); // Some network disks cannot lock; the pieces arrive one by one anyway.
 		$size = fstat( $out )['size'];
 		if ( $offset > $size ) {
 			// A piece is missing: tell the browser where to carry on from.
@@ -62,7 +69,7 @@ add_action(
 		$ok = fflush( $out ) && filesize( $_FILES['piece']['tmp_name'] ) === $written; // phpcs:ignore
 		fclose( $out ); // phpcs:ignore
 		if ( ! $ok ) {
-			wp_send_json_error( 'The server could not save the file. Its disk may be full.', 500 );
+			wp_send_json_error( 'The server could not save the file. The hosting space is probably full.', 507 );
 		}
 		$next = $offset + $written;
 		if ( $next < $total ) {
@@ -97,12 +104,12 @@ add_action(
 		if ( is_wp_error( $attachment ) ) {
 			wp_send_json_error( $attachment->get_error_message(), 500 );
 		}
-		wp_send_json_success(
-			array(
-				'next'     => $total,
-				'id'       => $attachment,
-				'filename' => $name,
-			)
+		$done = array(
+			'next'     => $total,
+			'id'       => $attachment,
+			'filename' => $name,
 		);
+		set_transient( 'vbm_done_' . $key, $done, DAY_IN_SECONDS );
+		wp_send_json_success( $done );
 	}
 );

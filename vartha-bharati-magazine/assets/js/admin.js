@@ -80,13 +80,15 @@
 	}
 
 	/* ---------- web version ---------- */
+	const MADE_HERE = '%vbm-web-version'; // so a saved web version is not converted a second time
+
 	/** A PDF with one JPEG filling each page. */
 	function pdfFrom(pages) {
 		const parts = [], at = [];
 		let length = 0;
 		const add = (x) => { parts.push(x); length += x.size ?? x.length; }; // all text here is plain ASCII
 		const object = (n, ...body) => { at[n] = length; add(`${n} 0 obj\n`); body.forEach(add); add('\nendobj\n'); };
-		add('%PDF-1.4\n');
+		add(`%PDF-1.4\n${MADE_HERE}\n`);
 		object(1, '<</Type/Catalog/Pages 2 0 R>>');
 		// Page entries sit together at the front: the reader looks up all of them when it opens the file,
 		// and would otherwise download a piece from around every single page.
@@ -124,34 +126,70 @@
 
 	/* ---------- sending ---------- */
 	const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+	const SILENCE = 60000; // give up on a piece after this long without any sign of life
+	const SMALLEST = 131072;
 
-	async function send(blob, name, label) {
-		const id = Date.now().toString(36) + Math.random().toString(36).slice(2);
-		let size = cfg.piece, offset = 0, tries = 0;
+	/** Send one piece. Resolves to { status, answer }; status 0 means no reply at all. */
+	function post(form, moved) {
+		return new Promise((done) => {
+			const xhr = new XMLHttpRequest();
+			let timer;
+			const alive = () => { clearTimeout(timer); timer = setTimeout(() => xhr.abort(), SILENCE); };
+			const end = () => {
+				clearTimeout(timer);
+				let answer;
+				// Other plugins sometimes print warnings around the reply, so look for the reply itself.
+				const found = (xhr.responseText || '').match(/\{"success":(true|false).*\}/);
+				try { answer = JSON.parse(found[0]); } catch (e) { /* an error page, or nothing */ }
+				done({ status: xhr.status, answer });
+			};
+			xhr.upload.onprogress = (e) => { alive(); moved(e.loaded); };
+			xhr.onload = xhr.onerror = xhr.onabort = end;
+			xhr.open('POST', cfg.ajax);
+			alive();
+			xhr.send(form);
+		});
+	}
+
+	function explain({ status }) {
+		if (!status) return 'The server did not reply. Check the internet connection.';
+		if (status === 403 || status === 406) return `The website's security system refused the upload (error ${status}). Ask your hosting to allow uploads through admin-ajax.php for logged-in editors.`;
+		if (status === 400 || status === 401) return `You may have been logged out (error ${status}). Save the web version on this computer, log in again and upload it.`;
+		if (status === 413) return 'The hosting refused even very small pieces (error 413). Ask them to raise client_max_body_size.';
+		return `The server answered with error ${status}.`;
+	}
+
+	/** job: { blob, name, label, id, offset } and is kept, so a stopped upload can carry on where it was. */
+	async function send(job) {
+		const { blob } = job;
+		let size = Math.min(1048576, cfg.piece), tries = 0, restarts = 0;
 		for (;;) {
-			say(`${label}: ${mb(offset)} of ${mb(blob.size)}. Keep this page open.`, offset / blob.size);
+			const show = (extra = 0, note = '') => {
+				const sent = Math.min(blob.size, job.offset + extra);
+				say(`${job.label}: ${(sent / 1048576).toFixed(1)} of ${mb(blob.size)}. ${note || 'Keep this page open.'}`, sent / blob.size);
+			};
+			show();
 			const form = new FormData();
-			for (const [k, v] of Object.entries({ action: 'vbm_piece', nonce: cfg.token, id, offset, total: blob.size, name })) form.append(k, v);
-			form.append('piece', blob.slice(offset, offset + size), 'piece');
-			let res, answer;
-			try {
-				res = await fetch(cfg.ajax, { method: 'POST', body: form });
-				answer = await res.json();
-			} catch (e) { /* no connection, or an error page from the hosting */ }
+			for (const [k, v] of Object.entries({ action: 'vbm_piece', nonce: cfg.token, id: job.id, offset: job.offset, total: blob.size, name: job.name })) form.append(k, v);
+			form.append('piece', blob.slice(job.offset, job.offset + size), 'piece');
+			const began = Date.now();
+			const reply = await post(form, (n) => show(Math.min(n, size)));
+			const { status, answer } = reply;
 			if (answer?.success) {
-				tries = 0;
-				offset = answer.data.next;
-				if (answer.data.id) return answer.data;
+				const { next, id } = answer.data;
+				if (id) return answer.data;
+				if (next < job.offset && ++restarts > 3) throw new Error('The server keeps losing the file. Its storage may be split over several machines or cleaned automatically; please ask your hosting.');
+				if (next > job.offset) tries = 0;
+				job.offset = next;
+				if (Date.now() - began < 2500) size = Math.min(cfg.piece, size * 2); // fast connection
 				continue;
 			}
-			if (res?.status === 413 && size > 262144) { // the hosting wants smaller pieces
-				size = Math.max(262144, size >> 1);
-				continue;
-			}
-			if (++tries > 6 || (answer?.data && res.status < 500)) {
-				throw new Error(answer?.data || (res ? `The server answered with error ${res.status}.` : 'The internet connection was lost. Please try again.'));
-			}
-			await wait(1000 * 2 ** tries);
+			if (answer && status < 500 || status === 507) throw new Error(answer?.data || explain(reply));
+			if (++tries > 6) throw new Error(explain(reply));
+			size = Math.max(SMALLEST, size >> 1);
+			if (status === 413) continue;
+			show(0, `${explain(reply)} Trying again (${tries} of 6)…`);
+			await wait(Math.min(15000, 1000 * 2 ** tries));
 		}
 	}
 
@@ -199,16 +237,46 @@
 		const file = $('vbm-file').files[0];
 		$('vbm-file').value = '';
 		if (file) busy(async () => {
+			stopped = null;
+			$('vbm-rescue').hidden = true;
 			say('Opening the PDF…');
-			let doc = await openPdf(file);
-			const pages = doc.numPages, heavy = file.size > HEAVY;
-			const ready = heavy ? await lighten(file, doc) : file;
-			const pdf = await send(ready, file.name, heavy ? 'Step 2 of 2: uploading' : 'Uploading');
-			say('Making the cover…');
-			if (heavy) doc = await openPdf(ready);
-			await finish(pdf, doc, pages, ready === file ? '' : `, made smaller from ${mb(file.size)} to ${mb(ready.size)}`);
-			doc.loadingTask.destroy();
+			const doc = await openPdf(file);
+			const pages = doc.numPages;
+			const heavy = file.size > HEAVY && !(await file.slice(0, 64).text()).includes(MADE_HERE);
+			const blob = heavy ? await lighten(file, doc) : file;
+			if (!heavy) doc.loadingTask.destroy();
+			await deliver({
+				blob, pages, offset: 0,
+				name: file.name,
+				id: Date.now().toString(36) + Math.random().toString(36).slice(2),
+				label: heavy ? 'Step 2 of 2: uploading' : 'Uploading',
+				note: blob === file ? '' : `, made smaller from ${mb(file.size)} to ${mb(blob.size)}`,
+			});
 		});
+	};
+
+	let stopped = null; // an upload that did not finish
+	async function deliver(job) {
+		$('vbm-rescue').hidden = true;
+		let pdf;
+		try {
+			pdf = await send(job);
+		} catch (e) {
+			stopped = job;
+			$('vbm-rescue').hidden = false;
+			throw new Error(`It stopped at ${mb(job.offset)} of ${mb(job.blob.size)}. ${e.message}`);
+		}
+		stopped = null;
+		say('Making the cover…');
+		const doc = await openPdf(job.blob);
+		await finish(pdf, doc, job.pages, job.note);
+		doc.loadingTask.destroy();
+	}
+	$('vbm-again').onclick = () => stopped && busy(() => deliver(stopped));
+	$('vbm-keep').onclick = () => {
+		const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(stopped.blob), download: stopped.name.replace(/\.pdf$/i, '') + '-web.pdf' });
+		link.click();
+		setTimeout(() => URL.revokeObjectURL(link.href), 60000);
 	};
 	$('vbm-pick-pdf').onclick = () => pick('Choose the magazine PDF', 'application/pdf', (pdf) => busy(async () => {
 		say('Making the cover…');

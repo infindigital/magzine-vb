@@ -42,6 +42,10 @@ function vbm_box( $post ) {
 				<span id="vbm-pdf-name"><?php echo $pdf ? esc_html( basename( (string) get_attached_file( $pdf ) ) ) : ''; ?></span>
 				<p><progress id="vbm-progress" max="1" value="0" style="width:100%;max-width:420px" hidden></progress></p>
 				<p id="vbm-status" role="status"></p>
+				<p id="vbm-rescue" hidden>
+					<button type="button" class="button button-primary" id="vbm-again">Continue uploading</button>
+					<button type="button" class="button" id="vbm-keep">Save the web version on this computer</button>
+				</p>
 				<p class="description">Any size works. Files over 40 MB are first made into a lighter version for the web on this computer; your own file is not changed. One magazine page per PDF page, not two pages side by side.</p>
 			</td>
 		</tr>
