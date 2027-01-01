@@ -166,6 +166,11 @@ function vbm_icon( $name ) {
 		'sound' => '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="on" d="M15.5 9a4.2 4.2 0 010 6M18 6.5a7.8 7.8 0 010 11"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/>',
 		'full'  => '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
 		'crop'  => '<path d="M7 2.5V17h14.5M2.5 7H17v14.5"/>',
+		'list'  => '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
+		'find'  => '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>',
+		'play'  => '<path class="off" d="M7.5 5v14l11-7z"/><path class="on" d="M8.5 5.5v13M15.5 5.5v13"/>',
+		'print' => '<path d="M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z"/>',
+		'more'  => '<path d="M12 5.5h.01M12 12h.01M12 18.5h.01" stroke-width="3"/>',
 		'down'  => '<path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/>',
 		'close' => '<path d="M6 6l12 12M18 6L6 18"/>',
 	);

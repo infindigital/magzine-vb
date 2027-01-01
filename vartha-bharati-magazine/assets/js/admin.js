@@ -28,7 +28,7 @@
 
 	/** Run one job at a time; saving or leaving half-way would lose the file. */
 	async function busy(job) {
-		const buttons = ['publish', 'save-post', 'vbm-fast-make', 'vbm-upload', 'vbm-pick-pdf', 'vbm-pick-cover'].map($).filter(Boolean);
+		const buttons = ['publish', 'save-post', 'vbm-fast-make', 'vbm-find-make', 'vbm-upload', 'vbm-pick-pdf', 'vbm-pick-cover'].map($).filter(Boolean);
 		buttons.forEach((b) => (b.disabled = true));
 		addEventListener('beforeunload', stay);
 		try {
@@ -319,15 +319,101 @@
 			fast(`It stopped. ${e.message} Press "Make fast pages" to carry on.`);
 		}
 	}
+
+	/* ---------- text for the search, and the contents ---------- */
+	const findSay = (text) => ($('vbm-find-status').textContent = text);
+	/** The text of every page. The original PDF is needed: a web version has only pictures. */
+	async function readText(doc, say) {
+		const { pageText } = await import(cfg.shree);
+		const pages = [];
+		for (let n = 1; n <= doc.numPages; n++) {
+			if (n % 10 === 1) say(`Reading the text, page ${n} of ${doc.numPages}…`);
+			const page = await doc.getPage(n);
+			pages.push(pageText(await page.getTextContent()));
+			page.cleanup();
+		}
+		return pages;
+	}
+	async function sendText(id, pages) {
+		$('vbm-find').hidden = false;
+		const filled = pages.filter((t) => t.length > 20).length;
+		if (!filled) {
+			findSay('No text was found in this PDF; its pages are pictures. Press the button and choose the original PDF from the designer.');
+			return;
+		}
+		const parts = [[]];
+		let weight = 0;
+		for (const text of pages) {
+			if (weight > Math.min(300000, cfg.piece * 0.6)) { parts.push([]); weight = 0; }
+			parts.at(-1).push(text);
+			weight += text.length * 3; // Kannada takes three bytes a letter
+		}
+		const key = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => (b % 36).toString(36)).join('');
+		for (const [n, part] of parts.entries()) {
+			findSay(`Saving the text, part ${n + 1} of ${parts.length}…`);
+			await ask('vbm_text_put', { pdf: id, key, n, parts: parts.length, total: pages.length, text: new Blob([JSON.stringify(part)], { type: 'application/json' }) });
+		}
+		$('vbm-find-state').innerHTML = '<strong>Ready.</strong> Readers can search this magazine.';
+		findSay(`Text found on ${filled} of ${pages.length} pages. The others hold only pictures or advertisements.`);
+	}
+	/** Bookmarks made by the designer become the table of contents, if none has been typed. */
+	async function suggestContents(doc) {
+		if ($('vbm-contents').value.trim()) return;
+		const lines = [];
+		for (const { title, dest } of (await doc.getOutline()) ?? []) {
+			const to = typeof dest === 'string' ? await doc.getDestination(dest) : dest;
+			if (to?.[0] && title.trim()) lines.push(`${(typeof to[0] === 'number' ? to[0] : await doc.getPageIndex(to[0])) + 1} ${title.trim()}`);
+		}
+		$('vbm-contents').value = lines.join('\n');
+	}
+	/** The magazine works without search, so trouble here is only reported. */
+	async function readPdf(doc, say) {
+		let pages = [];
+		try {
+			pages = await readText(doc, say);
+			await suggestContents(doc);
+		} catch (e) {
+			console.error(e);
+		}
+		return pages;
+	}
+	$('vbm-find-make').onclick = () => $('vbm-find-file').click();
+	$('vbm-find-file').onchange = () => {
+		const file = $('vbm-find-file').files[0];
+		$('vbm-find-file').value = '';
+		if (!file) return;
+		busy(async () => {
+			try {
+				findSay('Opening the PDF…');
+				const now = await openPdf(fastFrom), total = now.numPages;
+				now.loadingTask.destroy();
+				const doc = await openPdf(file);
+				if (doc.numPages !== total) {
+					findSay(`This PDF has ${doc.numPages} pages, but the magazine has ${total}. Search results would point to the wrong pages, so nothing was changed. Choose the same PDF as the magazine.`);
+					return doc.loadingTask.destroy();
+				}
+				const pages = await readText(doc, findSay);
+				await suggestContents(doc);
+				doc.loadingTask.destroy();
+				await sendText($('vbm-pdf').value, pages);
+			} catch (e) {
+				console.error(e);
+				findSay(`It stopped. ${e.message} Press the button to try again.`);
+			}
+		});
+	};
 	let fastFrom = cfg.pdf; // where to read the chosen PDF from
 	$('vbm-fast-make').onclick = () => busy(() => makeFast($('vbm-pdf').value, fastFrom));
 
 	/** Right after an upload or a choice from the library. */
-	async function afterPdf(pdf, source) {
+	async function afterPdf(pdf, source, pages) {
 		const ready = $('vbm-status').textContent;
 		fastFrom = source;
 		$('vbm-fast-make').hidden = false;
 		say('The PDF is ready. Now making fast pages (see below); please wait before you press Publish.');
+		$('vbm-find').hidden = false;
+		$('vbm-find-state').innerHTML = '<strong>Not ready.</strong> The search button is hidden until the text of the magazine has been read.';
+		if (pages) await sendText(pdf.id, pages).catch((e) => findSay(`The search could not be prepared. ${e.message}`));
 		await makeFast(pdf.id, source);
 		say(ready);
 	}
@@ -343,11 +429,12 @@
 			say('Opening the PDF…');
 			const doc = await openPdf(file);
 			const pages = doc.numPages;
+			const text = await readPdf(doc, say); // before the pages become pictures
 			const heavy = file.size > HEAVY && !(await file.slice(0, 64).text()).includes(MADE_HERE);
 			const blob = heavy ? await lighten(file, doc) : file;
 			if (!heavy) doc.loadingTask.destroy();
 			await deliver({
-				blob, pages, offset: 0,
+				blob, pages, text, offset: 0,
 				name: file.name,
 				id: Date.now().toString(36) + Math.random().toString(36).slice(2),
 				label: heavy ? 'Step 2 of 2: uploading' : 'Uploading',
@@ -372,7 +459,7 @@
 		const doc = await openPdf(job.blob);
 		await finish(pdf, doc, job.pages, job.note);
 		doc.loadingTask.destroy();
-		await afterPdf(pdf, job.blob);
+		await afterPdf(pdf, job.blob, job.text);
 	}
 	$('vbm-again').onclick = () => stopped && busy(() => deliver(stopped));
 	$('vbm-keep').onclick = () => {
@@ -384,7 +471,12 @@
 		say('Making the cover…');
 		const doc = await openPdf(pdf.url);
 		await finish(pdf, doc, doc.numPages);
-		await afterPdf(pdf, pdf.url);
+		// A web version made here has no text, and reading it would download the whole file.
+		const head = await fetch(pdf.url, { headers: { Range: 'bytes=0-63' } }).then(async (r) => {
+			const { value } = await r.body.getReader().read();
+			return new TextDecoder('latin1').decode(value.slice(0, 64));
+		}).catch(() => '');
+		await afterPdf(pdf, pdf.url, head.includes(MADE_HERE) ? [] : await readPdf(doc, say));
 	}));
 	$('vbm-pick-cover').onclick = () => pick('Choose a cover picture', 'image', (img) => setCover(img.id, img.url));
 })();

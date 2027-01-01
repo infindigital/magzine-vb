@@ -14,6 +14,13 @@ $config   = array(
 	'ver'    => VBM_VERSION,
 	'sounds' => $sounds,
 	'page'   => vbm_s( 'page' ),
+	'text'   => vbm_text_ready( (int) get_post_meta( $issue['id'], '_vbm_pdf', true ) ),
+	'list'   => vbm_contents( $issue['id'] ),
+	'wait'   => (int) $settings['seconds'],
+	'say'    => array_combine(
+		array( 'found', 'found_more', 'not_found', 'searching', 'search_err', 'play', 'pause', 'print_max', 'print_wait', 'print_err' ),
+		array_map( 'vbm_s', array( 'found', 'found_more', 'not_found', 'searching', 'search_err', 'play', 'pause', 'print_max', 'print_wait', 'print_err' ) )
+	),
 	'crop'   => array(
 		'hint'   => vbm_s( 'crop_hint' ),
 		'making' => vbm_s( 'making' ),
@@ -68,16 +75,29 @@ vbm_page_start( 'vbm-reader' );
 	<output id="count" for="seek"></output>
 	<div class="set">
 		<?php
+		if ( $config['list'] ) {
+			$button( 'contents', 'list', vbm_s( 'contents' ), 'aria-haspopup="dialog"' );
+		}
+		if ( $config['text'] ) {
+			$button( 'search', 'find', vbm_s( 'search' ), 'aria-haspopup="dialog"' );
+		}
 		$button( 'thumbs', 'grid', vbm_s( 'pages' ), 'aria-haspopup="dialog"' );
+		$button( 'play', 'play', vbm_s( 'play' ), 'aria-pressed="false"' );
 		$button( 'zoomout', 'minus', vbm_s( 'zoom_out' ), 'disabled' );
 		$button( 'zoomin', 'plus', vbm_s( 'zoom_in' ) );
+		$button( 'more', 'more', vbm_s( 'more' ), 'aria-expanded="false" aria-controls="extra"' );
+		echo '<div id="extra">';
 		$button( 'cropper', 'crop', vbm_s( 'crop' ) );
+		if ( $settings['print'] ) {
+			$button( 'printer', 'print', vbm_s( 'print' ), 'aria-haspopup="dialog"' );
+		}
 		$button( 'sound', 'sound', vbm_s( 'sound' ), 'aria-pressed="true"' );
 		$button( 'full', 'full', vbm_s( 'fullscreen' ) );
 		if ( $settings['download'] ) :
 			?>
 		<a href="<?php echo esc_url( $issue['pdf'] ); ?>" download aria-label="<?php echo esc_attr( vbm_s( 'download' ) ); ?>" title="<?php echo esc_attr( vbm_s( 'download' ) ); ?>"><?php echo vbm_icon( 'down' ); // phpcs:ignore ?></a>
 		<?php endif; ?>
+		</div>
 	</div>
 </div>
 <div id="cropbar" hidden>
@@ -97,6 +117,38 @@ vbm_page_start( 'vbm-reader' );
 	<header><h2><?php echo esc_html( vbm_s( 'pages' ) ); ?></h2><?php $button( 'unsheet', 'close', vbm_s( 'close' ) ); ?></header>
 	<div id="grid"></div>
 </dialog>
+<?php if ( $config['list'] ) : ?>
+<dialog id="toc" class="panel" aria-label="<?php echo esc_attr( vbm_s( 'contents' ) ); ?>">
+	<header><h2><?php echo esc_html( vbm_s( 'contents' ) ); ?></h2><?php $button( 'untoc', 'close', vbm_s( 'close' ), 'class="shut"' ); ?></header>
+	<ol class="pagelist">
+		<?php foreach ( $config['list'] as $item ) : ?>
+		<li><button type="button" data-page="<?php echo (int) $item[0]; ?>"><span><strong><?php echo esc_html( $item[1] ); ?></strong><?php echo $item[2] ? '<small>' . esc_html( $item[2] ) . '</small>' : ''; ?></span><b><?php echo (int) $item[0]; ?></b></button></li>
+		<?php endforeach; ?>
+	</ol>
+</dialog>
+<?php endif; ?>
+<?php if ( $config['text'] ) : ?>
+<dialog id="find" class="panel" aria-label="<?php echo esc_attr( vbm_s( 'search' ) ); ?>">
+	<header><h2><?php echo esc_html( vbm_s( 'search' ) ); ?></h2><?php $button( 'unfind', 'close', vbm_s( 'close' ), 'class="shut"' ); ?></header>
+	<form id="findform" role="search"><label for="word"><?php echo esc_html( vbm_s( 'search_tip' ) ); ?></label><input type="search" id="word" autocomplete="off" enterkeyhint="search"></form>
+	<p id="findnote" role="status"></p>
+	<ol id="hits" class="pagelist"></ol>
+</dialog>
+<?php endif; ?>
+<?php if ( $settings['print'] ) : ?>
+<dialog id="printing" class="panel small" aria-label="<?php echo esc_attr( vbm_s( 'print' ) ); ?>">
+	<header><h2><?php echo esc_html( vbm_s( 'print' ) ); ?></h2><?php $button( 'unprinting', 'close', vbm_s( 'close' ), 'class="shut"' ); ?></header>
+	<form id="printform">
+		<label><input type="radio" name="what" value="now" checked> <span><?php echo esc_html( vbm_s( 'print_now' ) ); ?> <b id="printnow"></b></span></label>
+		<label><input type="radio" name="what" value="some"> <span><?php echo esc_html( vbm_s( 'print_some' ) ); ?></span></label>
+		<div class="range"><input type="number" id="pfrom" min="1" inputmode="numeric" aria-label="<?php echo esc_attr( vbm_s( 'from' ) ); ?>"> <?php echo esc_html( vbm_s( 'from' ) ); ?> <input type="number" id="pto" min="1" inputmode="numeric" aria-label="<?php echo esc_attr( vbm_s( 'to' ) ); ?>"> <?php echo esc_html( vbm_s( 'to' ) ); ?></div>
+		<p id="printnote" role="status"></p>
+		<button type="submit" id="printdo" class="btn"><?php echo esc_html( vbm_s( 'print' ) ); ?></button>
+	</form>
+</dialog>
+<div id="paper" aria-hidden="true"></div>
+<?php endif; ?>
+<?php unset( $config['list'] ); // already on the page ?>
 <script>window.VBM = <?php echo wp_json_encode( $config ); ?>;</script>
 <script src="<?php echo esc_url( $vendor . 'page-flip.browser.js?ver=' . VBM_VERSION ); ?>"></script>
 <script type="module" src="<?php echo esc_url( VBM_URL . 'assets/js/reader.js?ver=' . VBM_VERSION ); ?>"></script>

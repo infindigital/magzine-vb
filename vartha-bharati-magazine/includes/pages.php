@@ -124,15 +124,19 @@ add_action(
 		if ( ! $missing ) {
 			$info['ready'] = true;
 			update_post_meta( $pdf, '_vbm_pages', $info );
-			// Let page caches such as LiteSpeed drop the old page.
-			foreach ( get_posts( array( 'post_type' => VBM_TYPE, 'post_status' => 'any', 'numberposts' => -1, 'meta_key' => '_vbm_pdf', 'meta_value' => $pdf ) ) as $post ) { // phpcs:ignore
-				clean_post_cache( $post );
-				do_action( 'litespeed_purge_post', $post->ID );
-			}
+			vbm_pages_changed( $pdf );
 		}
 		wp_send_json_success( array( 'missing' => $missing ) );
 	}
 );
+
+/** Let page caches such as LiteSpeed drop the old page. */
+function vbm_pages_changed( $pdf ) {
+	foreach ( get_posts( array( 'post_type' => VBM_TYPE, 'post_status' => 'any', 'numberposts' => -1, 'meta_key' => '_vbm_pdf', 'meta_value' => $pdf ) ) as $post ) { // phpcs:ignore
+		clean_post_cache( $post );
+		do_action( 'litespeed_purge_post', $post->ID );
+	}
+}
 
 /** Remove the pictures of one PDF. */
 function vbm_pages_delete( $pdf ) {

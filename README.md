@@ -28,6 +28,10 @@ Magazines > Add magazine: type the name and year, choose the PDF, publish. The c
 ## Change things
 
 - Magazines > Settings: name of the publication, logo, page-turning sound, main website link, download button, and using the magazine page as the home page (for a site such as `magazine.example.com`).
+- Pages also turn by clicking an outer corner, or by themselves with autoplay (speed under Magazines > Settings).
+- Table of contents: typed in the magazine form, one line each: `16 Title | Writer`. PDF bookmarks fill it in when there are any.
+- Search: the editor's computer reads the text from the original PDF; old Shree-Lipi fonts are turned into Unicode (`assets/js/shree.js`). A PDF with only pictures cannot be searched.
+- Print: the open pages or up to 40 pages at a time. Can be switched off in the settings.
 - Readers can crop part of a page with the crop button, then save or share it as a picture.
 - Kannada wording: `includes/strings.php`.
 - Colours: the first lines of `assets/css/magazine.css`.

@@ -75,8 +75,8 @@
 .pick select:hover{border-color:#fff}
 .pick option{background:var(--night)}
 .vbm-reader svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-.vbm-reader .icon,.tools .set>*,#unsheet,#unshot{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:0;border-radius:6px;background:none;color:#fff;transition:background .15s}
-.vbm-reader .icon:hover,.tools .set>:hover,#unsheet:hover,#unshot:hover{background:#fff2}
+.vbm-reader .icon,.tools .set>:not(#extra),#extra>*,#unsheet,#unshot,.shut{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:0;border-radius:6px;background:none;color:#fff;transition:background .15s}
+.vbm-reader .icon:hover,.tools .set>:not(#extra):hover,#extra>:hover,#unsheet:hover,#unshot:hover,.shut:hover{background:#fff2}
 .tools button:disabled,.side:disabled{opacity:.3;pointer-events:none}
 
 #stage{position:relative;flex:1;min-height:0;display:flex;align-items:stretch;background:radial-gradient(ellipse at 50% 45%,#6b1626,#3c0c17 55%,var(--night))}
@@ -98,6 +98,7 @@
 .leaf{background:#fff;overflow:hidden;cursor:default;user-select:none;-webkit-user-select:none}
 .leaf>div{position:absolute;inset:0;display:grid;place-items:center;color:#b9aeab;font-size:2rem;font-weight:700}
 .vbm .leaf img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff;-webkit-user-drag:none;pointer-events:none}
+#book.corner .leaf{cursor:pointer}
 /* the fold in the middle */
 .leaf>div::after{content:"";position:absolute;inset:0}
 .leaf.--left>div::after{background:linear-gradient(270deg,#0006,#0002 4%,#0000 14%)}
@@ -151,8 +152,11 @@ main.message{flex:1}
 .seek input::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:var(--yellow)}
 #count{min-width:6.2em;text-align:center;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .set{display:flex;gap:2px}
-#sound .off,#sound[aria-pressed=false] .on{display:none}
-#sound[aria-pressed=false] .off{display:inline}
+#sound .off,#sound[aria-pressed=false] .on,#play .off,#play[aria-pressed=false] .on{display:none}
+#sound[aria-pressed=false] .off,#play[aria-pressed=false] .off{display:inline}
+#play[aria-pressed=true]{color:var(--yellow)}
+#extra{display:contents}
+.tools .set>#more{display:none}
 
 #sheet{width:min(1000px,94vw);height:min(760px,86dvh);padding:0;border:0;border-radius:10px;background:#3c0c17;color:#fff;overflow:hidden}
 #sheet[open]{display:flex;flex-direction:column}
@@ -166,9 +170,57 @@ main.message{flex:1}
 #grid button[aria-current] span{outline:4px solid var(--yellow)}
 #grid img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 
+.panel{width:min(640px,94vw);max-height:min(760px,88dvh);padding:0;border:0;border-radius:10px;background:#3c0c17;color:#fff;overflow:hidden}
+.panel[open]{display:flex;flex-direction:column}
+.panel::backdrop{background:#000a}
+#toc,#find{height:min(760px,88dvh)}
+.panel header{display:flex;justify-content:space-between;align-items:center;gap:24px;padding:12px 14px 8px 24px}
+.panel h2{font-size:1.3rem;font-weight:600}
+.pagelist{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;list-style:none;margin:0;padding:0 12px 16px}
+.pagelist button{display:flex;align-items:baseline;justify-content:space-between;gap:20px;width:100%;min-height:48px;padding:10px 12px 8px;border:0;border-radius:6px;background:none;color:#fff;font-size:1.05rem;line-height:1.5;text-align:left}
+.pagelist button:hover{background:#fff2}
+.pagelist li+li{border-top:1px solid #fff2}
+.pagelist strong{display:block;font-size:1.12rem;font-weight:600;line-height:1.4}
+.pagelist small{display:block;font-size:.98rem;opacity:.85}
+.pagelist b{flex:none;color:var(--yellow);font-variant-numeric:tabular-nums}
+.pagelist [aria-current]{background:#fff1}
+.pagelist mark{background:var(--yellow);color:var(--ink);border-radius:2px;padding:0 2px}
+.pagelist span{min-width:0;overflow-wrap:anywhere}
+#findform{padding:0 24px}
+#findform label{display:block;margin-bottom:4px;font-weight:500}
+#findform input,.range input{height:48px;border:1px solid #fff7;border-radius:6px;background:var(--night);color:#fff;font:500 1.15rem "Anek Kannada",sans-serif;padding:3px 14px 0}
+#findform input{width:100%}
+#findnote{min-height:1.6em;margin:10px 24px 6px;font-weight:500}
+#printform{display:grid;gap:10px;padding:4px 24px 24px;font-size:1.08rem}
+#printform label{display:flex;align-items:center;gap:10px;min-height:44px}
+#printform [type=radio]{width:20px;height:20px;margin:0;accent-color:var(--yellow)}
+.range{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding-left:30px}
+.range input{width:5.2em}
+#printnote:empty{display:none}
+#printform .btn{justify-self:start}
+#printform .btn:disabled{opacity:.5}
+#paper{display:none}
+@media print{
+	@page{margin:8mm}
+	html,body.vbm-reader{position:static!important;display:block!important;height:auto!important;overflow:visible!important;background:#fff!important;margin:0!important;padding:0!important}
+	body.vbm-reader>*{display:none!important}
+	body.vbm-reader>#paper{display:block!important}
+	#paper img{display:block;width:100%;height:calc(100vh - 2px);max-width:none;object-fit:contain;break-after:page;break-inside:avoid}
+	#paper img:last-child{break-after:auto}
+}
+
 .vbm .logo b{display:block;padding:.5em 1em .35em;background:var(--red);color:var(--yellow);font-size:clamp(1.25rem,2.4vw,1.9rem);font-weight:800;line-height:1.25;white-space:nowrap}
 
 @media(max-width:782px){.admin-bar.vbm-reader{top:46px}}
+/* not enough room for every button: the rest go in a small menu */
+@media(max-width:980px),(max-height:480px){
+	.tools{position:relative}
+	.tools .set>#more{display:grid}
+	#extra{display:none;position:absolute;right:8px;bottom:calc(100% + 4px);z-index:7;min-width:230px;padding:8px;border-radius:10px;background:#3c0c17;box-shadow:0 8px 28px #000a}
+	#extra.open{display:grid}
+	#extra>*{display:flex;place-items:unset;align-items:center;gap:14px;width:100%;height:auto;min-height:48px;padding:0 14px}
+	#extra>*::after{content:attr(title);font-weight:500;font-size:1.05rem;padding-top:3px}
+}
 @media(max-width:760px){
 	.vbm-reader .top{gap:8px;padding-right:6px}
 	.vbm-reader h1{visibility:hidden}
@@ -179,7 +231,7 @@ main.message{flex:1}
 	.side:disabled{visibility:hidden}
 	.tools{flex-wrap:wrap;gap:0 12px;padding-left:16px}
 	.set{width:100%;justify-content:space-around}
-	.tools .set>*{flex:0 1 44px;min-width:0}
+	.tools .set>:not(#extra){flex:0 1 44px;min-width:0}
 	#cropbar p{width:100%;text-align:center}
 }
 /* phone on its side: give the height to the pages */

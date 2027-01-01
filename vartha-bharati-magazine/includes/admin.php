@@ -60,6 +60,23 @@ function vbm_box( $post ) {
 				<p class="description">Makes a picture of every page on this computer and saves it on the website. Use a computer, not a phone. If it stops, press the button again and it carries on.</p>
 			</td>
 		</tr>
+		<tr id="vbm-find"<?php echo $pdf ? '' : ' hidden'; ?>>
+			<th>Search</th>
+			<td>
+				<p id="vbm-find-state"><?php echo vbm_text_info( $pdf ) ? '<strong>Ready.</strong> Readers can search this magazine.' : '<strong>Not ready.</strong> The search button is hidden until the text of the magazine has been read.'; ?></p>
+				<input type="file" id="vbm-find-file" accept="application/pdf,.pdf" hidden>
+				<button type="button" class="button" id="vbm-find-make">Read the text from the original PDF</button>
+				<p id="vbm-find-status" role="status"></p>
+				<p class="description">Happens by itself when you upload a PDF here. For a magazine uploaded earlier, press the button and choose the original PDF from the designer. Only its text is sent, so it takes about a minute.</p>
+			</td>
+		</tr>
+		<tr>
+			<th><label for="vbm-contents">Table of contents</label></th>
+			<td>
+				<textarea id="vbm-contents" name="vbm_contents" rows="10" class="large-text" placeholder="16 Title of the article | Writer"><?php echo esc_textarea( get_post_meta( $post->ID, '_vbm_contents', true ) ); ?></textarea>
+				<p class="description">One article on each line: page number, title, then | and the writer if you like. Use the page number shown at the bottom of the magazine reader, which can differ from the number printed on the page. Empty: no contents button.</p>
+			</td>
+		</tr>
 		<tr>
 			<th>Cover</th>
 			<td>
@@ -91,6 +108,7 @@ add_action(
 				'media' => rest_url( 'wp/v2/media' ),
 				'nonce' => wp_create_nonce( 'wp_rest' ),
 				'ajax'  => admin_url( 'admin-ajax.php' ),
+				'shree' => VBM_URL . 'assets/js/shree.js?ver=' . VBM_VERSION,
 				'token' => wp_create_nonce( 'vbm_piece' ),
 				'piece' => vbm_piece_size(),
 				'pdf'   => (string) wp_get_attachment_url( (int) get_post_meta( get_the_ID(), '_vbm_pdf', true ) ),
@@ -114,6 +132,9 @@ add_action(
 		$pdf = isset( $_POST['vbm_pdf'] ) ? absint( $_POST['vbm_pdf'] ) : 0;
 		if ( $pdf && 'application/pdf' === get_post_mime_type( $pdf ) ) {
 			update_post_meta( $id, '_vbm_pdf', $pdf );
+		}
+		if ( isset( $_POST['vbm_contents'] ) ) {
+			update_post_meta( $id, '_vbm_contents', wp_slash( sanitize_textarea_field( wp_unslash( $_POST['vbm_contents'] ) ) ) );
 		}
 		$cover = isset( $_POST['vbm_cover'] ) ? absint( $_POST['vbm_cover'] ) : 0;
 		if ( $cover && wp_attachment_is_image( $cover ) ) {
@@ -203,6 +224,8 @@ add_action(
 						'sound'    => esc_url_raw( $in['sound'] ?? '' ),
 						'home'     => esc_url_raw( $in['home'] ?? '' ) ?: home_url( '/' ),
 						'download' => empty( $in['download'] ) ? 0 : 1,
+						'print'    => empty( $in['print'] ) ? 0 : 1,
+						'seconds'  => min( 60, max( 2, absint( $in['seconds'] ?? 5 ) ) ),
 						'front'    => empty( $in['front'] ) ? 0 : 1,
 					);
 				},
@@ -233,7 +256,10 @@ function vbm_settings_page() {
 					<p class="description">Leave empty to use the built-in paper sound. An MP3 under one second works best.</p></td></tr>
 				<tr><th><label for="vbm-home">Main website address</label></th><td>
 					<input type="url" class="regular-text" id="vbm-home" name="vbm_settings[home]" value="<?php echo esc_attr( $s['home'] ); ?>"></td></tr>
+				<tr><th><label for="vbm-seconds">Autoplay speed</label></th><td>
+					<input type="number" class="small-text" id="vbm-seconds" name="vbm_settings[seconds]" min="2" max="60" value="<?php echo esc_attr( $s['seconds'] ); ?>"> seconds before the next page turns</td></tr>
 				<tr><th>Options</th><td>
+					<label><input type="checkbox" name="vbm_settings[print]" value="1" <?php checked( $s['print'] ); ?>> Show a print button in the reader</label><br>
 					<label><input type="checkbox" name="vbm_settings[download]" value="1" <?php checked( $s['download'] ); ?>> Show a PDF download button in the reader</label><br>
 					<label><input type="checkbox" name="vbm_settings[front]" value="1" <?php checked( $s['front'] ); ?>> Use the magazine page as the home page of this website</label></td></tr>
 			</table>

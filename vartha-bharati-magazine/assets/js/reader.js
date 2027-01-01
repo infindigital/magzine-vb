@@ -227,7 +227,7 @@ let heading = null; // page we are turning to, when it was asked for directly
 
 // The turn plays even when the computer asks for reduced motion: it happens only when the reader asks for it,
 // and many Windows computers have animations off without their owners knowing.
-async function goTo(i) {
+async function goTo(i, corner = 'bottom') {
 	i = spreadOf(clamp(i, 0, total - 1));
 	if (i === at) return;
 	if (zoom) {
@@ -245,40 +245,104 @@ async function goTo(i) {
 		at = before;
 	}
 	heading = i;
-	flip.flip(i, 'bottom');
+	flip.flip(i, corner);
 }
 const ready = async (pages) => {
 	while (!pages.every((n) => drawn.has(n) || failed.has(n))) await new Promise((r) => setTimeout(r, 40));
 };
-const step = (d) => goTo(d > 0 ? at + pair(at).length : at - 1);
+const step = (d, corner) => goTo(d > 0 ? at + pair(at).length : at - 1, corner);
 
-$('prev').onclick = () => step(-1);
-$('next').onclick = () => step(1);
+$('prev').onclick = () => (setPlay(false), step(-1));
+$('next').onclick = () => (setPlay(false), step(1));
 seek.oninput = () => ($('count').textContent = `${seek.value} / ${total}`);
-seek.onchange = () => (spreadOf(seek.value - 1) === at ? arrived(at) : goTo(seek.value - 1));
+seek.onchange = () => (setPlay(false), spreadOf(seek.value - 1) === at ? arrived(at) : goTo(seek.value - 1));
 addEventListener('keydown', (e) => {
-	if (!flip || cropping || $('shot').open || $('sheet').open || e.target.matches('input, select') || e.ctrlKey || e.metaKey || e.altKey) return;
+	if (!flip || cropping || document.querySelector('dialog[open]') || e.target.matches('input, select') || e.ctrlKey || e.metaKey || e.altKey) return;
 	if (e.key === 'Escape' && zoom) return (wheel = null, setZoom(0));
 	if (zoom && e.key.startsWith('Arrow')) return; // arrows move around the enlarged page
 	const d = { ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 }[e.key];
-	if (d) { e.preventDefault(); step(d); }
+	if (d) { e.preventDefault(); setPlay(false); step(d); }
 	if (e.key === 'Home') goTo(0);
 	if (e.key === 'End') goTo(total - 1);
 });
 addEventListener('hashchange', () => flip && goTo(+location.hash.slice(2) - 1 || 0));
 
-// A click beside the book turns the page: left goes back, right goes on. A click on the pages does nothing.
-const beside = (e) => (e.target.closest('.leaf') ? 0 : e.clientX < desk.getBoundingClientRect().left + desk.clientWidth / 2 ? -1 : 1);
+// A click beside the book or on a page's outer corner turns the page: left goes back, right goes on.
+// A click anywhere else on the pages does nothing.
+function side(e) {
+	const mid = desk.getBoundingClientRect().left + desk.clientWidth / 2;
+	if (!e.target.closest('.leaf')) return { d: e.clientX < mid ? -1 : 1 };
+	const a = pagesRect(), reach = clamp(pageW * 0.2, 44, 110);
+	const x = Math.min(e.clientX - a.left, a.left + a.width - e.clientX), y = Math.min(e.clientY - a.top, a.top + a.height - e.clientY);
+	if (x > reach || y > reach) return { d: 0 };
+	// Cover and back cover stand alone, with the spine on one side.
+	const d = closedFront(at) ? 1 : closedBack(at) ? -1 : e.clientX < a.left + a.width / 2 ? -1 : 1;
+	return { d, corner: e.clientY < a.top + a.height / 2 ? 'top' : 'bottom' };
+}
+const possible = (d) => !$(d < 0 ? 'prev' : 'next').disabled;
 let pressed = 0; // where the press began: a drag across the pages also ends in a click
-desk.addEventListener('pointerdown', (e) => (pressed = beside(e)));
+desk.addEventListener('pointerdown', (e) => (pressed = flip ? side(e).d : 0));
 desk.addEventListener('click', (e) => {
-	const d = flip && beside(e);
-	if (d && d === pressed) step(d);
+	if (!flip) return;
+	const { d, corner } = side(e);
+	if (d && d === pressed && possible(d)) step(d, corner);
 });
+
+// With a mouse over a corner, the page lifts a little to show that it can be turned.
+let lifted = false;
+function lift(e) {
+	const on = !!e;
+	if (!on && !lifted) return;
+	lifted = on;
+	const o = book.getBoundingClientRect();
+	flip.getFlipController().showCorner(on ? { x: e.clientX - o.left, y: e.clientY - o.top } : { x: -999, y: -999 });
+}
 desk.addEventListener('pointermove', (e) => {
-	const d = flip ? beside(e) : 0;
-	desk.style.cursor = d && !$(d < 0 ? 'prev' : 'next').disabled ? 'pointer' : '';
+	if (!flip) return;
+	const { d, corner } = side(e), can = d && possible(d);
+	desk.style.cursor = can ? 'pointer' : '';
+	book.classList.toggle('corner', !!(can && corner));
+	if (e.pointerType === 'mouse' && !turning) lift(can && corner ? e : null);
 });
+desk.addEventListener('pointerleave', () => flip && !turning && lift(null));
+
+/* ---------- autoplay ---------- */
+let playing = false, playTimer, awake;
+function setPlay(on) {
+	clearTimeout(playTimer);
+	if (on === playing) return;
+	playing = on;
+	const label = on ? cfg.say.pause : cfg.say.play;
+	$('play').setAttribute('aria-pressed', on);
+	$('play').setAttribute('aria-label', label);
+	$('play').title = label;
+	awake?.release().catch(() => {});
+	awake = null;
+	if (!on) return;
+	if (zoom) { wheel = null; setZoom(0); }
+	// Keep the phone's screen on meanwhile.
+	navigator.wakeLock?.request('screen').then((lock) => (playing ? (awake = lock) : lock.release()), () => {});
+	const ended = pair(at).at(-1) === total - 1;
+	if (ended) goTo(0);
+	playSoon();
+}
+function playSoon() {
+	clearTimeout(playTimer);
+	if (playing) playTimer = setTimeout(playNext, cfg.wait * 1000);
+}
+async function playNext() {
+	if (!playing) return;
+	if (turning || document.hidden) return playSoon();
+	const next = at + pair(at).length;
+	if (next >= total) return setPlay(false);
+	await Promise.race([ready(pair(next)), new Promise((r) => setTimeout(r, 6000))]); // never turn to an empty page
+	if (!playing || turning) return playSoon();
+	step(1);
+	playSoon();
+}
+$('play').onclick = () => setPlay(!playing);
+// Touching the magazine takes over from autoplay.
+stage.addEventListener('pointerdown', () => setPlay(false), { capture: true });
 
 // Swipes, for phones and tablets.
 function watchSwipes() {
@@ -325,6 +389,7 @@ function setZoom(z, point, settled = true) {
 	$('zoomout').disabled = !zoom;
 	$('zoomin').disabled = zoom >= levels.at(-1);
 	zoomBox.hidden = !zoom;
+	if (zoom) setPlay(false);
 	if (!zoom) return dropTiles();
 	if (!was) {
 		drawZoom(!point);
@@ -506,6 +571,7 @@ function pagesOnView() {
 
 function startCrop() {
 	if (turning || wheel) return;
+	setPlay(false);
 	cropping = true;
 	cropBox.hidden = false;
 	$('cropbar').style.setProperty('--bar', $('tools').offsetHeight + 'px');
@@ -667,6 +733,7 @@ const seen = new IntersectionObserver((entries) => {
 	pump();
 }, { root: grid, rootMargin: '200px' });
 $('thumbs').onclick = () => {
+	setPlay(false);
 	if (!grid.firstChild) {
 		const all = document.createDocumentFragment();
 		for (let i = 0; i < total; i++) {
@@ -693,6 +760,156 @@ sheet.onclick = (e) => {
 	const b = e.target.closest('#grid button');
 	if (b) { sheet.close(); goTo(+b.dataset.i); }
 };
+/* ---------- contents, search, print ---------- */
+const extra = $('extra'), more = $('more');
+const showMore = (on) => {
+	extra.classList.toggle('open', on);
+	more.setAttribute('aria-expanded', on);
+};
+more.onclick = () => showMore(!extra.classList.contains('open'));
+document.addEventListener('click', (e) => e.target.closest('#more') || showMore(false));
+addEventListener('keydown', (e) => e.key === 'Escape' && showMore(false));
+
+/** A dialog with a list of pages, or any other; `open` runs before it shows. */
+function panel(id, button, open) {
+	const box = $(id);
+	if (!box) return;
+	$(button).onclick = () => {
+		setPlay(false);
+		open?.();
+		box.showModal();
+	};
+	box.addEventListener('click', (e) => {
+		const link = e.target.closest('[data-page]');
+		if (e.target === box || link || e.target.closest('.shut')) box.close();
+		if (link) goTo(link.dataset.page - 1);
+	});
+}
+panel('toc', 'contents', () => {
+	const links = [...$('toc').querySelectorAll('[data-page]')];
+	const here = links.findLast((b) => b.dataset.page - 1 <= pair(at).at(-1));
+	links.forEach((b) => b.toggleAttribute('aria-current', b === here));
+	requestAnimationFrame(() => here?.scrollIntoView({ block: 'center' }));
+});
+
+let texts; // the text of every page, fetched at the first search
+const allText = () => (texts ??= Promise.all(cfg.text.map(async (url) => {
+	const r = await fetch(url);
+	if (!r.ok) throw new Error(`${url}: ${r.status}`);
+	return r.json();
+})).then((parts) => parts.flat()).catch((e) => { texts = null; throw e; }));
+
+/** Words as typed, whatever the spaces, and with or without the invisible joiners used in Kannada. */
+function pattern(words) {
+	const letters = (w) => [...w.replace(/[\u200c\u200d]/g, '')].map((c) => c.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&')).join('[\\u200c\\u200d]?');
+	return new RegExp(words.normalize('NFC').trim().split(/\s+/).map(letters).join('\\s+'), 'giu');
+}
+function hit(i, text, found) {
+	const row = document.createElement('li'), b = document.createElement('button'), words = document.createElement('span'), mark = document.createElement('mark');
+	const from = found.index, to = from + found[0].length;
+	// Whole words around the match, so that no Kannada letter is cut in two.
+	const before = text.slice(Math.max(0, from - 60), from), after = text.slice(to, to + 90);
+	mark.textContent = found[0];
+	words.append(from > 60 ? '… ' + before.slice(before.indexOf(' ') + 1) : before, mark, to + 90 < text.length ? after.slice(0, Math.max(0, after.lastIndexOf(' '))) + ' …' : after);
+	b.type = 'button';
+	b.dataset.page = i + 1;
+	b.append(words, Object.assign(document.createElement('b'), { textContent: i + 1 }));
+	row.append(b);
+	return row;
+}
+let asked = 0;
+async function search() {
+	const words = $('word').value.trim(), mine = ++asked, note = $('findnote');
+	if ([...words].length < 2) {
+		note.textContent = '';
+		return $('hits').replaceChildren();
+	}
+	try {
+		if (!texts) note.textContent = cfg.say.searching;
+		const pages = await allText();
+		if (mine !== asked) return; // typed on meanwhile
+		const look = pattern(words), rows = [];
+		let count = 0;
+		pages.slice(0, total).forEach((text, i) => {
+			look.lastIndex = 0;
+			const found = look.exec(text);
+			if (found && ++count <= 100) rows.push(hit(i, text, found));
+		});
+		$('hits').replaceChildren(...rows);
+		$('hits').scrollTop = 0;
+		note.textContent = (count > 100 ? cfg.say.found_more : count ? cfg.say.found : cfg.say.not_found).replace('{number}', count);
+	} catch (e) {
+		console.error(e);
+		if (mine === asked) note.textContent = cfg.say.search_err;
+	}
+}
+panel('find', 'search', () => {
+	allText().catch(() => {});
+	requestAnimationFrame(() => $('word').select());
+});
+if ($('find')) {
+	let typing;
+	// In a search box the browser uses Escape to empty it first; here it closes at once.
+	$('word').onkeydown = (e) => e.key === 'Escape' && !e.isComposing && (e.preventDefault(), $('find').close());
+	$('word').oninput = () => { clearTimeout(typing); typing = setTimeout(search, 200); };
+	$('findform').onsubmit = (e) => { e.preventDefault(); clearTimeout(typing); search(); };
+}
+
+const PRINT_MOST = 40, paper = $('paper');
+panel('printing', 'printer', () => {
+	const now = pair(at).map((i) => i + 1);
+	$('printnow').textContent = `(${now.join('–')})`;
+	for (const id of ['pfrom', 'pto']) $(id).max = total;
+	$('pfrom').value = now[0];
+	$('pto').value = now.at(-1);
+	$('printform').what.value = 'now';
+	$('printnote').textContent = '';
+});
+/** A page as a picture for paper: from the PDF when there are few, otherwise the ready-made one. */
+async function forPaper(i, few) {
+	const late = new Promise((_, no) => setTimeout(() => no(new Error('The PDF took too long')), 15000));
+	const fromPdf = async () => load(await toUrl(await pieceOf(i, { x: 0, y: 0, w: 1, h: 1 }, 2000)));
+	if (!cfg.pages) return fromPdf();
+	return few ? Promise.race([fromPdf(), late]).catch(() => load(readyMade(i))) : load(readyMade(i));
+}
+let printJob = 0;
+if ($('printing')) {
+	$('pfrom').onfocus = $('pto').onfocus = () => ($('printform').what.value = 'some');
+	$('printing').addEventListener('close', () => printJob++); // closing stops the preparation
+	$('printform').onsubmit = async (e) => {
+		e.preventDefault();
+		const note = $('printnote'), mine = ++printJob;
+		let list = pair(at);
+		if ($('printform').what.value === 'some') {
+			const ends = [$('pfrom').value, $('pto').value].map((n) => clamp(Math.round(+n) || 1, 1, total)).sort((a, b) => a - b);
+			list = Array.from({ length: ends[1] - ends[0] + 1 }, (_, k) => ends[0] - 1 + k);
+		}
+		if (list.length > PRINT_MOST) return (note.textContent = cfg.say.print_max);
+		$('printdo').disabled = true;
+		clearPaper();
+		try {
+			const ready = [];
+			for (const i of list) {
+				note.textContent = `${cfg.say.print_wait}: ${ready.length + 1} / ${list.length}`;
+				ready.push(await forPaper(i, list.length <= 4));
+				if (mine !== printJob) return;
+			}
+			paper.replaceChildren(...ready);
+			$('printing').close();
+			window.print();
+		} catch (x) {
+			console.error(x);
+			note.textContent = cfg.say.print_err;
+		} finally {
+			$('printdo').disabled = false;
+		}
+	};
+}
+function clearPaper() {
+	paper.querySelectorAll('img').forEach((img) => free(img.src));
+	paper.replaceChildren();
+}
+
 $('retry').onclick = () => location.reload();
 
 /* ---------- fetching the PDF ---------- */
@@ -796,11 +1013,13 @@ async function open() {
 		minWidth: 1, minHeight: 1, maxWidth: 4000, maxHeight: 6000,
 		autoSize: false, showCover: true, startPage: at,
 		flippingTime: turnTime(), maxShadowOpacity: 0.45, mobileScrollSupport: false,
-		useMouseEvents: false, // clicks on the pages do nothing; see below
+		useMouseEvents: false, // clicks and corners are handled in side()
 	});
 	flip.getSettings().minWidth = single ? 1e5 : 1;
 	flip.on('flip', ({ data }) => arrived(data));
 	flip.on('changeState', ({ data }) => {
+		if (data === 'fold_corner') return; // only lifted by the mouse
+		lifted = false;
 		setTurning(data !== 'read');
 		if (data === 'flipping' || data === 'user_fold') rustle();
 		if (data === 'flipping') {
