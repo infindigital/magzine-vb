@@ -165,6 +165,7 @@ function vbm_icon( $name ) {
 		'minus' => '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21M7.5 10.5h6"/>',
 		'sound' => '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="on" d="M15.5 9a4.2 4.2 0 010 6M18 6.5a7.8 7.8 0 010 11"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/>',
 		'full'  => '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
+		'crop'  => '<path d="M7 2.5V17h14.5M2.5 7H17v14.5"/>',
 		'down'  => '<path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/>',
 		'close' => '<path d="M6 6l12 12M18 6L6 18"/>',
 	);

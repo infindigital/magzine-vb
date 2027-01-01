@@ -181,6 +181,7 @@ function layout() {
 	book.style.height = Math.floor(pageW / ratio) + 'px';
 	book.classList.toggle('single', single);
 	if (flip) {
+		if (cropping) endCrop();
 		flip.getSettings().minWidth = single ? 1e5 : 1; // this is what makes the library show one page or two
 		flip.getSettings().flippingTime = turnTime();
 		flip.update();
@@ -255,7 +256,7 @@ $('next').onclick = () => step(1);
 seek.oninput = () => ($('count').textContent = `${seek.value} / ${total}`);
 seek.onchange = () => (spreadOf(seek.value - 1) === at ? arrived(at) : goTo(seek.value - 1));
 addEventListener('keydown', (e) => {
-	if (!flip || $('sheet').open || e.target.matches('input, select') || e.ctrlKey || e.metaKey || e.altKey) return;
+	if (!flip || cropping || $('shot').open || $('sheet').open || e.target.matches('input, select') || e.ctrlKey || e.metaKey || e.altKey) return;
 	if (e.key === 'Escape' && zoom) return setZoom(0);
 	if (zoom && e.key.startsWith('Arrow')) return; // arrows move around the enlarged page
 	const d = { ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 }[e.key];
@@ -410,7 +411,7 @@ const fingers = (e) => {
 	return { gap: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 };
 };
 stage.addEventListener('touchstart', (e) => {
-	if (e.touches.length !== 2 || turning) return;
+	if (e.touches.length !== 2 || turning || cropping) return;
 	e.preventDefault();
 	pinch = { ...fingers(e), from: zoom || 1 };
 }, { capture: true, passive: false });
@@ -444,6 +445,164 @@ zoomBox.onpointerdown = (e) => {
 		zoomBox.classList.remove('drag');
 	};
 };
+
+/* ---------- cropping ---------- */
+const CUT_PX = 2400; // the picture is made as if the whole page were this wide, however small it is on screen
+const cropBox = $('crop'), cut = $('cut'), cropNote = $('cropbar').querySelector('p');
+let cropping = false;
+let frame;  // the chosen area { x, y, w, h } in the crop layer
+let limits; // the part of the layer where there are pages
+
+/** Where each visible page is, measured inside the crop layer. */
+function pagesOnView() {
+	const o = cropBox.getBoundingClientRect();
+	return pair(at).map((i, k) => {
+		const r = (zoom ? tiles[k].el : leaves[i]).getBoundingClientRect();
+		return { i, x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height };
+	});
+}
+
+function startCrop() {
+	if (turning) return;
+	cropping = true;
+	cropBox.hidden = false;
+	$('cropbar').style.setProperty('--bar', $('tools').offsetHeight + 'px');
+	$('cropbar').hidden = false;
+	cropNote.textContent = cfg.crop.hint;
+	$('cropdo').disabled = false;
+	const pages = pagesOnView();
+	const x = Math.max(0, Math.min(...pages.map((p) => p.x))), y = Math.max(0, pages[0].y);
+	limits = {
+		x, y,
+		r: Math.min(cropBox.clientWidth, Math.max(...pages.map((p) => p.x + p.w))),
+		b: Math.min(cropBox.clientHeight, pages[0].y + pages[0].h),
+	};
+	const w = limits.r - x, h = limits.b - y;
+	setFrame({ x: x + w * 0.15, y: y + h * 0.25, w: w * 0.7, h: h * 0.5 });
+	cut.focus({ preventScroll: true });
+	pdf().catch(() => {}); // open it now, for a sharp picture
+}
+function endCrop() {
+	cropping = false;
+	cropBox.hidden = $('cropbar').hidden = true;
+}
+function setFrame(f) {
+	const w = clamp(f.w, 24, limits.r - limits.x), h = clamp(f.h, 24, limits.b - limits.y);
+	frame = { w, h, x: clamp(f.x, limits.x, limits.r - w), y: clamp(f.y, limits.y, limits.b - h) };
+	cut.style.cssText = `left:${frame.x}px;top:${frame.y}px;width:${w}px;height:${h}px`;
+}
+
+// Drag a corner to resize, the middle to move, or anywhere else to draw a new area.
+cropBox.onpointerdown = (e) => {
+	if (!e.isPrimary || e.button || $('cropdo').disabled) return;
+	e.preventDefault();
+	const o = cropBox.getBoundingClientRect(), was = { ...frame }, corner = e.target.dataset.h, move = e.target === cut;
+	const spot = (m) => ({ x: clamp(m.clientX - o.left, limits.x, limits.r), y: clamp(m.clientY - o.top, limits.y, limits.b) });
+	const from = spot(e);
+	// The corner that stays where it is.
+	const fixed = corner ? { x: was.x + (corner[0] === '1' ? 0 : was.w), y: was.y + (corner[1] === '1' ? 0 : was.h) } : from;
+	cropBox.setPointerCapture(e.pointerId);
+	cropBox.onpointermove = (m) => {
+		if (m.pointerId !== e.pointerId) return;
+		const to = spot(m);
+		if (move) return setFrame({ ...was, x: was.x + to.x - from.x, y: was.y + to.y - from.y });
+		if (!corner && Math.hypot(to.x - from.x, to.y - from.y) < 8) return; // only a tap
+		setFrame({ x: Math.min(fixed.x, to.x), y: Math.min(fixed.y, to.y), w: Math.abs(to.x - fixed.x), h: Math.abs(to.y - fixed.y) });
+	};
+	cropBox.onpointerup = cropBox.onpointercancel = () => (cropBox.onpointermove = null);
+};
+addEventListener('keydown', (e) => {
+	if (!cropping) return;
+	if (e.key === 'Escape') return endCrop();
+	if (e.target !== cut) return;
+	if (e.key === 'Enter') return makeShot();
+	const d = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }[e.key];
+	if (!d) return;
+	e.preventDefault();
+	setFrame(e.shiftKey ? { ...frame, w: frame.w + d[0], h: frame.h + d[1] } : { ...frame, x: frame.x + d[0], y: frame.y + d[1] });
+});
+
+/** Part of a page, drawn sharp from the PDF. `part` is in shares of the page's place on screen. */
+async function pieceOf(i, part, width) {
+	const page = await (await pdf()).getPage(i + 1);
+	const base = page.getViewport({ scale: 1 }), height = width / ratio;
+	const scale = Math.min(width / base.width, height / base.height); // a page of another shape is fitted in
+	const canvas = document.createElement('canvas');
+	canvas.width = Math.max(1, Math.round(part.w * width));
+	canvas.height = Math.max(1, Math.round(part.h * height));
+	const pen = canvas.getContext('2d', { alpha: false });
+	await page.render({
+		canvas, canvasContext: pen,
+		viewport: page.getViewport({
+			scale,
+			offsetX: (width - base.width * scale) / 2 - part.x * width,
+			offsetY: (height - base.height * scale) / 2 - part.y * height,
+		}),
+	}).promise;
+	return canvas;
+}
+/** The same from the picture on screen, if the PDF cannot be had in time. */
+async function pieceOfPicture(i, part, width) {
+	const img = await load(drawn.get(i)?.url ?? readyMade(i));
+	const canvas = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(part.w * width)), height: Math.max(1, Math.round((part.h * width) / ratio)) });
+	canvas.getContext('2d').drawImage(img, part.x * img.naturalWidth, part.y * img.naturalHeight, part.w * img.naturalWidth, part.h * img.naturalHeight, 0, 0, canvas.width, canvas.height);
+	return canvas;
+}
+
+let shot; // { url, file }
+async function makeShot() {
+	if ($('cropdo').disabled) return;
+	$('cropdo').disabled = true;
+	cropNote.textContent = cfg.crop.making;
+	const f = frame, pages = pagesOnView();
+	try {
+		const grow = Math.min(CUT_PX / pages[0].w, Math.sqrt(12e6 / (f.w * f.h))); // phones hold about 16 million pixels
+		const out = Object.assign(document.createElement('canvas'), { width: Math.round(f.w * grow), height: Math.round(f.h * grow) });
+		const pen = out.getContext('2d', { alpha: false });
+		pen.fillStyle = '#fff';
+		pen.fillRect(0, 0, out.width, out.height);
+		for (const p of pages) {
+			const x = Math.max(f.x, p.x), y = Math.max(f.y, p.y), w = Math.min(f.x + f.w, p.x + p.w) - x, h = Math.min(f.y + f.h, p.y + p.h) - y;
+			if (w < 1 || h < 1) continue;
+			const part = { x: (x - p.x) / p.w, y: (y - p.y) / p.h, w: w / p.w, h: h / p.h }, width = p.w * grow;
+			const late = new Promise((_, no) => setTimeout(() => no(new Error('The PDF took too long')), 12000));
+			const piece = await Promise.race([pieceOf(p.i, part, width), late]).catch((e) => {
+				console.warn('Cropping from the picture instead', e);
+				return pieceOfPicture(p.i, part, width);
+			});
+			pen.drawImage(piece, Math.round((x - f.x) * grow), Math.round((y - f.y) * grow));
+			piece.width = piece.height = 0;
+		}
+		const blob = await new Promise((r) => out.toBlob(r, 'image/jpeg', 0.94));
+		out.width = out.height = 0;
+		if (!blob) throw new Error('No picture');
+		if (!cropping) return; // cancelled meanwhile
+		showShot(blob, `vartha-bharati-page-${pages.map((p) => p.i + 1).join('-')}.jpg`);
+		endCrop();
+	} catch (e) {
+		console.error(e);
+		cropNote.textContent = cfg.crop.error;
+	} finally {
+		$('cropdo').disabled = false;
+	}
+}
+function showShot(blob, name) {
+	if (shot) URL.revokeObjectURL(shot.url);
+	shot = { url: URL.createObjectURL(blob), file: new File([blob], name, { type: blob.type }) };
+	$('shotview').replaceChildren(Object.assign(new Image(), { src: shot.url, alt: '' }));
+	Object.assign($('shotsave'), { href: shot.url, download: name });
+	$('shotshare').hidden = !navigator.canShare?.({ files: [shot.file] });
+	$('shot').showModal();
+	$('shotsave').focus();
+}
+$('cropper').onclick = startCrop;
+$('cropcancel').onclick = endCrop;
+$('cropdo').onclick = makeShot;
+$('unshot').onclick = () => $('shot').close();
+$('shot').onclick = (e) => {
+	if (e.target === $('shot')) $('shot').close(); // no return value: false would cancel the Save link
+};
+$('shotshare').onclick = () => navigator.share({ files: [shot.file] }).catch((e) => e.name === 'AbortError' || console.warn('Sharing', e));
 
 /* ---------- other controls ---------- */
 $('issue')?.addEventListener('change', (e) => (location.href = e.target.value));

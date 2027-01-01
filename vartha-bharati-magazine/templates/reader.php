@@ -14,6 +14,11 @@ $config   = array(
 	'ver'    => VBM_VERSION,
 	'sounds' => $sounds,
 	'page'   => vbm_s( 'page' ),
+	'crop'   => array(
+		'hint'   => vbm_s( 'crop_hint' ),
+		'making' => vbm_s( 'making' ),
+		'error'  => vbm_s( 'crop_error' ),
+	),
 );
 $library  = get_post_type_archive_link( VBM_TYPE );
 $button   = function ( $id, $icon, $label, $attrs = '' ) {
@@ -56,6 +61,7 @@ vbm_page_start( 'vbm-reader' );
 		<button type="button" id="retry" class="btn"><?php echo esc_html( vbm_s( 'retry' ) ); ?></button>
 	</div>
 	<div id="zoom" tabindex="0" hidden></div>
+	<div id="crop" hidden><div id="cut" tabindex="0" role="group" aria-label="<?php echo esc_attr( vbm_s( 'crop_hint' ) ); ?>"><i data-h="00"></i><i data-h="10"></i><i data-h="01"></i><i data-h="11"></i></div></div>
 </main>
 <div id="tools" class="tools" hidden>
 	<label class="seek"><span class="sr"><?php echo esc_html( vbm_s( 'page' ) ); ?></span><input type="range" id="seek" min="1" value="1"></label>
@@ -65,6 +71,7 @@ vbm_page_start( 'vbm-reader' );
 		$button( 'thumbs', 'grid', vbm_s( 'pages' ), 'aria-haspopup="dialog"' );
 		$button( 'zoomout', 'minus', vbm_s( 'zoom_out' ), 'disabled' );
 		$button( 'zoomin', 'plus', vbm_s( 'zoom_in' ) );
+		$button( 'cropper', 'crop', vbm_s( 'crop' ) );
 		$button( 'sound', 'sound', vbm_s( 'sound' ), 'aria-pressed="true"' );
 		$button( 'full', 'full', vbm_s( 'fullscreen' ) );
 		if ( $settings['download'] ) :
@@ -73,6 +80,19 @@ vbm_page_start( 'vbm-reader' );
 		<?php endif; ?>
 	</div>
 </div>
+<div id="cropbar" hidden>
+	<p role="status"><?php echo esc_html( vbm_s( 'crop_hint' ) ); ?></p>
+	<button type="button" id="cropcancel" class="plain"><?php echo esc_html( vbm_s( 'cancel' ) ); ?></button>
+	<button type="button" id="cropdo" class="btn"><?php echo esc_html( vbm_s( 'cut' ) ); ?></button>
+</div>
+<dialog id="shot" aria-label="<?php echo esc_attr( vbm_s( 'crop' ) ); ?>">
+	<header><h2><?php echo esc_html( vbm_s( 'crop' ) ); ?></h2><?php $button( 'unshot', 'close', vbm_s( 'close' ) ); ?></header>
+	<div id="shotview"></div>
+	<footer>
+		<button type="button" id="shotshare" class="plain" hidden><?php echo esc_html( vbm_s( 'share' ) ); ?></button>
+		<a id="shotsave" class="btn"><?php echo esc_html( vbm_s( 'save' ) ); ?></a>
+	</footer>
+</dialog>
 <dialog id="sheet" aria-label="<?php echo esc_attr( vbm_s( 'pages' ) ); ?>">
 	<header><h2><?php echo esc_html( vbm_s( 'pages' ) ); ?></h2><?php $button( 'unsheet', 'close', vbm_s( 'close' ) ); ?></header>
 	<div id="grid"></div>

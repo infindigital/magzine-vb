@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Vartha Bharati Magazine
  * Description: A separate magazine page with a year picker and a page-turning flipbook reader with sound. Upload one PDF per magazine.
- * Version: 1.4.1
+ * Version: 1.5.0
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * License: GPL-2.0-or-later
@@ -16,7 +16,7 @@ if ( defined( 'VBM_VERSION' ) ) {
 	return;
 }
 
-define( 'VBM_VERSION', '1.4.1' );
+define( 'VBM_VERSION', '1.5.0' );
 defined( 'VBM_DIR' ) || define( 'VBM_DIR', plugin_dir_path( __FILE__ ) );
 defined( 'VBM_URL' ) || define( 'VBM_URL', plugin_dir_url( __FILE__ ) );
 define( 'VBM_TYPE', 'vb_magazine' );
