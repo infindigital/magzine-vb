@@ -28,18 +28,13 @@
 .vbm-library .top :focus-visible,.shelf :focus-visible{outline-color:var(--red)}
 
 .hero{background:linear-gradient(#a41e30,#8a1526 70%,#7d1222);color:#fff;overflow:hidden}
-.hero-in{display:grid;grid-template-columns:minmax(270px,.62fr) minmax(0,1.38fr);align-items:center;gap:clamp(16px,2.5vw,48px);max-width:1560px;margin:auto;padding:clamp(16px,3vh,36px) clamp(8px,2vw,32px) clamp(16px,3vh,36px) var(--gut)}
+.hero-in{display:grid;grid-template-columns:1fr minmax(0,min(38vw,48vh,430px));align-items:center;gap:clamp(24px,6vw,110px);max-width:1180px;margin:auto;padding:clamp(28px,5vh,64px) var(--gut) clamp(36px,6vh,72px)}
 .hero-text{position:relative;z-index:1}
 .hero h1{font-size:clamp(1.35rem,2.3vw,1.9rem);font-weight:600;line-height:1.3}
-.hero-year{font-size:clamp(5.6rem,12vw,12rem);font-weight:800;line-height:.86;letter-spacing:-.045em;color:var(--yellow);margin:.1em 0 -.1em -.04em!important;font-variant-numeric:lining-nums}
+.hero-year{font-size:clamp(6rem,17vw,14.5rem);font-weight:800;line-height:.86;letter-spacing:-.045em;color:var(--yellow);margin:.1em 0 -.1em -.04em!important;font-variant-numeric:lining-nums}
 .hero-title{font-size:clamp(1.15rem,1.8vw,1.5rem);line-height:1.45;max-width:24em;margin-bottom:1.3em!important;text-wrap:balance}
 
-/* the still cover, then the working flipbook laid over it once it has loaded */
-.show{--h:clamp(400px,calc(100svh - 250px),780px);position:relative;height:var(--h);display:grid;place-items:center}
-.show iframe{position:absolute;inset:0;width:100%;height:100%;border:0;opacity:0;pointer-events:none;transition:opacity .45s;color-scheme:normal}
-.show.is-live iframe{opacity:1;pointer-events:auto}
-.show.is-live .book{opacity:0;visibility:hidden;transition:opacity .45s,visibility 0s .45s}
-.book{display:block;perspective:1600px;width:min(72%,calc(var(--h)*.6))}
+.book{display:block;perspective:1600px}
 .book-in{position:relative;display:block;transform-style:preserve-3d;transform:rotateY(-24deg) rotateX(3deg);transition:transform .6s var(--ease)}
 .book:hover .book-in{transform:rotateY(-10deg) rotateX(1deg)}
 .book-in img,.book-in .vbm-nocover{position:relative;width:100%;border-radius:2px 4px 4px 2px;backface-visibility:hidden}
@@ -49,7 +44,7 @@
 .book-in::before{content:"";position:absolute;top:.6%;bottom:.6%;right:0;width:22px;transform-origin:right;transform:translateZ(-1px) rotateY(90deg);background:repeating-linear-gradient(90deg,#fff 0 1px,#cfc8c6 1px 2px);box-shadow:0 0 0 #000}
 .book{filter:drop-shadow(-26px 30px 26px #3a040ecc)}
 
-.years{max-width:1560px;margin:auto;padding:0 var(--gut) 26px}
+.years{max-width:1180px;margin:auto;padding:0 var(--gut) 26px}
 .years h2{font-size:1rem;font-weight:500;opacity:.9}
 .rail{display:flex;gap:clamp(20px,3vw,40px);overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;scrollbar-color:#fff6 transparent;margin:0 calc(var(--gut)*-1);padding:6px var(--gut) 12px;scroll-padding:var(--gut)}
 .rail a{flex:none;scroll-snap-align:start;padding:10px 0 2px;font-size:clamp(1.5rem,2.4vw,2.1rem);font-weight:700;line-height:1.2;letter-spacing:-.02em;color:#ffffffb8;border-bottom:4px solid transparent;transition:color .2s,border-color .2s}
@@ -69,9 +64,8 @@
 .foot{padding:22px var(--gut) 26px;background:var(--night);color:#fffc;font-size:.95rem}
 
 @media(max-width:700px){
-	.hero-in{grid-template-columns:minmax(0,1fr);gap:14px;padding:14px var(--gut) 30px}
-	.show{--h:min(calc(133vw + 30px),calc(100svh - 190px));order:-1;margin:0 calc(var(--gut)*-1)}
-	.hero .book{width:min(64vw,calc(var(--h)*.6))}
+	.hero-in{grid-template-columns:1fr;gap:26px;padding-top:24px;padding-bottom:30px}
+	.hero .book{width:min(62vw,300px);margin:auto;order:-1}
 	.hero-text{display:grid;grid-template-columns:auto 1fr;column-gap:16px;align-items:center}
 	.hero h1{align-self:end;font-size:1.2rem;grid-column:2}
 	.hero-year{grid-row:1/3;font-size:4.9rem;margin:0!important}
@@ -156,17 +150,6 @@ main.message{flex:1}
 #grid button:hover span{outline:3px solid #fff8}
 #grid button[aria-current] span{outline:4px solid var(--yellow)}
 #grid img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
-
-/* ---------- Reader inside the magazine page ---------- */
-.vbm-embed,.vbm-embed #stage{background:none}
-.vbm-embed{overscroll-behavior:auto}
-.vbm-embed .top,.vbm-embed .seek,.vbm-embed #wait,.vbm-embed #thumbs,.vbm-embed #zoomin,.vbm-embed #zoomout,.vbm-embed #full,.vbm-embed .set a[download],.vbm-embed #fail{display:none!important}
-.vbm-embed .tools{justify-content:center;gap:10px;flex-wrap:nowrap;padding:0 8px}
-.vbm-embed .set{width:auto}
-.vbm-embed #bigger{display:flex;align-items:center;gap:8px;width:auto;padding:0 12px;font-weight:600}
-.vbm-embed #bigger span{padding-top:2px}
-.vbm-embed #book{touch-action:pan-y pinch-zoom!important} /* let the page scroll under a vertical swipe */
-#bigger[hidden]{display:none}
 
 @media(max-width:782px){.admin-bar.vbm-reader{top:46px}}
 @media(max-width:760px){

@@ -22,11 +22,9 @@ vbm_top();
 			<p class="hero-title" data-hero="title"><?php echo esc_html( $first['title'] ); ?></p>
 			<a class="btn" data-hero="link" href="<?php echo esc_url( $first['url'] ); ?>"><?php echo esc_html( vbm_s( 'read' ) ); ?></a>
 		</div>
-		<div class="show" data-title="<?php echo esc_attr( vbm_s( 'read' ) ); ?>">
 		<a class="book" data-hero="link" href="<?php echo esc_url( $first['url'] ); ?>" tabindex="-1" aria-hidden="true">
 			<span class="book-in" data-hero="cover"><?php echo vbm_cover( $first, 'large', array( 'loading' => 'eager', 'fetchpriority' => 'high' ) ); // phpcs:ignore ?></span>
 		</a>
-		</div>
 	</div>
 		<?php if ( count( $years ) > 1 ) : ?>
 	<nav class="years" aria-label="<?php echo esc_attr( vbm_s( 'pick_year' ) ); ?>">

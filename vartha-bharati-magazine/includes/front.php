@@ -25,14 +25,17 @@ add_filter(
 	99
 );
 
-/** The small reader shown inside the magazine page. */
-function vbm_embedded() {
-	return isset( $_GET['vbm_embed'] ) && 'reader' === vbm_view(); // phpcs:ignore
-}
-add_filter(
-	'show_admin_bar',
-	function ( $show ) {
-		return did_action( 'wp' ) && vbm_embedded() ? false : $show;
+/**
+ * A new magazine should appear at once. Without this, Cloudflare and browsers may keep showing
+ * an old copy of the page for hours. Pictures, scripts and PDFs are still cached.
+ */
+add_action(
+	'template_redirect',
+	function () {
+		if ( ! headers_sent() && ( vbm_view() || is_front_page() ) && ! is_user_logged_in() ) {
+			header( 'Cache-Control: no-cache, must-revalidate, max-age=0' );
+			header( 'CDN-Cache-Control: max-age=60' );
+		}
 	}
 );
 
