@@ -30,8 +30,7 @@
 .hero{background:linear-gradient(#a41e30,#8a1526 70%,#7d1222);color:#fff;overflow:hidden}
 .hero-in{display:grid;grid-template-columns:1fr minmax(0,min(38vw,48vh,430px));align-items:center;gap:clamp(24px,6vw,110px);max-width:1180px;margin:auto;padding:clamp(28px,5vh,64px) var(--gut) clamp(36px,6vh,72px)}
 .hero-text{position:relative;z-index:1}
-.hero h1{font-size:clamp(1.35rem,2.3vw,1.9rem);font-weight:600;line-height:1.3}
-.hero-year{font-size:clamp(6rem,17vw,14.5rem);font-weight:800;line-height:.86;letter-spacing:-.045em;color:var(--yellow);margin:.1em 0 -.1em -.04em!important;font-variant-numeric:lining-nums}
+.hero-name{font-size:clamp(2.1rem,4.7vw,4.4rem);font-weight:800;line-height:1.28;letter-spacing:-.015em;color:var(--yellow);margin-bottom:.55em!important;text-wrap:balance}
 .hero-title{font-size:clamp(1.15rem,1.8vw,1.5rem);line-height:1.45;max-width:24em;margin-bottom:1.3em!important;text-wrap:balance}
 
 .book{display:block;perspective:1600px}
@@ -44,13 +43,6 @@
 .book-in::before{content:"";position:absolute;top:.6%;bottom:.6%;right:0;width:22px;transform-origin:right;transform:translateZ(-1px) rotateY(90deg);background:repeating-linear-gradient(90deg,#fff 0 1px,#cfc8c6 1px 2px);box-shadow:0 0 0 #000}
 .book{filter:drop-shadow(-26px 30px 26px #3a040ecc)}
 
-.years{max-width:1180px;margin:auto;padding:0 var(--gut) 26px}
-.years h2{font-size:1rem;font-weight:500;opacity:.9}
-.rail{display:flex;gap:clamp(20px,3vw,40px);overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;scrollbar-color:#fff6 transparent;margin:0 calc(var(--gut)*-1);padding:6px var(--gut) 12px;scroll-padding:var(--gut)}
-.rail a{flex:none;scroll-snap-align:start;padding:10px 0 2px;font-size:clamp(1.5rem,2.4vw,2.1rem);font-weight:700;line-height:1.2;letter-spacing:-.02em;color:#ffffffb8;border-bottom:4px solid transparent;transition:color .2s,border-color .2s}
-.rail a:hover{color:#fff}
-.rail a[aria-current]{color:var(--yellow);border-color:var(--yellow)}
-.rail a:focus-visible{outline-offset:-3px}
 
 .shelf{max-width:1180px;margin:auto;padding:clamp(48px,8vh,88px) var(--gut)}
 .shelf h2{font-size:clamp(1.6rem,3vw,2.3rem);font-weight:700;line-height:1.3;margin-bottom:1.1em}
@@ -59,18 +51,15 @@
 .shelf .cover{display:block;position:relative;perspective:1100px;background:linear-gradient(90deg,#ddd6d4,#fff 12%);box-shadow:0 1px 2px #2a121640,0 12px 22px -10px #2a121673;margin-bottom:14px}
 .shelf .cover img,.shelf .cover .vbm-nocover{width:100%;transform-origin:0 50%;transition:transform .55s var(--ease)}
 .shelf li a:hover .cover>*,.shelf li a:focus-visible .cover>*{transform:rotateY(-26deg)}
-.shelf strong{display:block;font-size:1.55rem;line-height:1.15;letter-spacing:-.02em;color:var(--red)}
-.shelf li a>span:last-child{line-height:1.4}
+.shelf strong{display:block;font-size:1.2rem;font-weight:700;line-height:1.35;color:var(--red)}
 .foot{padding:22px var(--gut) 26px;background:var(--night);color:#fffc;font-size:.95rem}
 
 @media(max-width:700px){
 	.hero-in{grid-template-columns:1fr;gap:26px;padding-top:24px;padding-bottom:30px}
 	.hero .book{width:min(62vw,300px);margin:auto;order:-1}
-	.hero-text{display:grid;grid-template-columns:auto 1fr;column-gap:16px;align-items:center}
-	.hero h1{align-self:end;font-size:1.2rem;grid-column:2}
-	.hero-year{grid-row:1/3;font-size:4.9rem;margin:0!important}
-	.hero-title{font-size:1.02rem;line-height:1.35;margin:0!important;align-self:start}
-	.hero .btn{grid-column:1/-1;text-align:center;margin-top:20px}
+	.hero-text{text-align:center}
+	.hero-name{font-size:clamp(1.8rem,8.4vw,2.9rem)}
+	.hero .btn{display:block;text-align:center}
 }
 
 /* ---------- Reader ---------- */
@@ -80,7 +69,8 @@
 .vbm-reader .logo{flex:none;align-self:flex-start}
 .vbm-reader .logo img{width:clamp(150px,19vw,232px)}
 .vbm-reader h1{flex:1;min-width:0;font-size:1.1rem;font-weight:500;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pick select{appearance:none;height:44px;padding:3px 38px 0 16px;border:1px solid #fff5;border-radius:6px;color:#fff;font:700 1.15rem "Anek Kannada",sans-serif;cursor:pointer;
+.pick{min-width:0;margin-right:auto}
+.pick select{appearance:none;max-width:min(460px,52vw);text-overflow:ellipsis;height:44px;padding:3px 38px 0 16px;border:1px solid #fff5;border-radius:6px;color:#fff;font:700 1.15rem "Anek Kannada",sans-serif;cursor:pointer;
 	background:#0000 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='white' stroke-width='2'%3E%3Cpath d='M1 1l5 5 5-5'/%3E%3C/svg%3E") right 14px center/12px no-repeat}
 .pick select:hover{border-color:#fff}
 .pick option{background:var(--night)}

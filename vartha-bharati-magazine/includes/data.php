@@ -55,13 +55,20 @@ function vbm_logo_url() {
 	return $settings['logo'] ? $settings['logo'] : VBM_URL . 'assets/img/logo.png';
 }
 
+/** Readers see "24th Year Annual Issue" in Kannada. Any other name is shown as typed. */
+function vbm_title( $title ) {
+	return preg_match( '/^\s*(\d+)\s*(?:st|nd|rd|th)\s+(?:year\s+)?annual\s+(?:special\s+)?issue\s*$/i', $title, $m )
+		? sprintf( vbm_s( 'annual' ), $m[1] )
+		: $title;
+}
+
 /** One magazine as the templates need it. */
 function vbm_issue( $post ) {
 	$id  = $post->ID;
 	$pdf = wp_get_attachment_url( (int) get_post_meta( $id, '_vbm_pdf', true ) );
 	return array(
 		'id'    => $id,
-		'title' => get_the_title( $post ),
+		'title' => vbm_title( get_the_title( $post ) ),
 		'year'  => (int) get_post_meta( $id, '_vbm_year', true ),
 		'url'   => get_permalink( $post ),
 		'pdf'   => $pdf ? set_url_scheme( $pdf ) : '',
@@ -69,7 +76,7 @@ function vbm_issue( $post ) {
 	);
 }
 
-/** Published magazines that have a PDF, newest year first. */
+/** Published magazines that have a PDF, newest year first. The year only sets the order; readers never see it. */
 function vbm_issues() {
 	$posts  = get_posts(
 		array(

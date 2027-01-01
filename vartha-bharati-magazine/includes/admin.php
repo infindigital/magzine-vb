@@ -30,7 +30,8 @@ function vbm_box( $post ) {
 	<table class="form-table" role="presentation">
 		<tr>
 			<th><label for="vbm-year">Year</label></th>
-			<td><input type="number" id="vbm-year" name="vbm_year" min="1900" max="2100" required value="<?php echo esc_attr( $year ? $year : wp_date( 'Y' ) ); ?>"></td>
+			<td><input type="number" id="vbm-year" name="vbm_year" min="1900" max="2100" required value="<?php echo esc_attr( $year ? $year : wp_date( 'Y' ) ); ?>">
+				<p class="description">Only puts the magazines in order, newest first. Readers do not see it.</p></td>
 		</tr>
 		<tr>
 			<th>PDF</th>
@@ -111,7 +112,15 @@ add_action(
 	}
 );
 
-/** Short web address: /magazine/2026/ instead of a long encoded Kannada title. */
+/** Short web address without the year: /magazine/24/ for the 24th issue. */
+function vbm_slug( $title, $id ) {
+	if ( preg_match( '/(\d{1,3})\s*(?:st|nd|rd|th|ನೇ)/iu', $title, $m ) ) {
+		return $m[1];
+	}
+	// A Kannada name would become a very long encoded address.
+	$slug = preg_match( '/[^\x20-\x7e]/', $title ) ? '' : sanitize_title( $title );
+	return $slug ? $slug : 'issue-' . $id;
+}
 add_filter(
 	'wp_insert_post_data',
 	function ( $data, $postarr ) {
@@ -120,10 +129,9 @@ add_filter(
 		}
 		$id   = isset( $postarr['ID'] ) ? (int) $postarr['ID'] : 0;
 		$live = $id && in_array( get_post_status( $id ), array( 'publish', 'future', 'private' ), true );
-		// An address that is just a year follows the year field; WordPress forwards the old one.
-		$stale = preg_match( '/^(\d{4})(-\d+)?$/', $data['post_name'], $m ) && (int) $m[1] !== absint( $_POST['vbm_year'] ); // phpcs:ignore
-		if ( ! $live || $stale ) {
-			$data['post_name'] = wp_unique_post_slug( (string) absint( $_POST['vbm_year'] ), $id, $data['post_status'], VBM_TYPE, 0 ); // phpcs:ignore
+		// Older versions used the year as the address. WordPress forwards the old one.
+		if ( ! $live || preg_match( '/^\d{4}(-\d+)?$/', $data['post_name'] ) ) {
+			$data['post_name'] = wp_unique_post_slug( vbm_slug( wp_unslash( $data['post_title'] ), $id ), $id, $data['post_status'], VBM_TYPE, 0 );
 		}
 		return $data;
 	},

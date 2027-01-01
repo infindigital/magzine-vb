@@ -1,6 +1,6 @@
 # Vartha Bharati Magazine
 
-A magazine page with a year picker, and a flipbook reader with page-turning animation and sound. It comes in two forms with the same features; install one:
+A magazine page, and a flipbook reader with page-turning animation and sound. It comes in two forms with the same features; install one:
 
 - **Theme** (`vartha-bharati-theme`): a complete magazine website. The magazine page is the home page. Use it on a site made only for the magazine, such as `magazine.example.com`.
 - **Plugin** (`vartha-bharati-magazine`): adds the magazine page to a site that keeps its own theme.
@@ -18,7 +18,7 @@ If the page says "not found", open Settings > Permalinks and press Save once. Pe
 
 ## Add a magazine
 
-Magazines > Add magazine: type the name and year, choose the PDF, publish. The cover is made from the first page. The address is the year, for example `/magazine/2026/`. A second magazine in the same year gets `/magazine/2026-2/`.
+Magazines > Add magazine: type the name and year, choose the PDF, publish. The cover is made from the first page. The year only sets the order and is never shown to readers. The name is the big heading on the home page; "24th Year Annual Issue" is shown as 'ವಾರ್ತಾಭಾರತಿ' 24ನೇ ವಾರ್ಷಿಕ ವಿಶೇಷಾಂಕ, with any number. The address comes from the number in the name, for example `/magazine/24/`.
 
 - Export the PDF as single pages, not two-page spreads.
 - Any file size works. Files over 40 MB are first turned into a lighter web version in the editor's browser (one 2000 pixel wide JPEG per page), then sent in pieces of up to 4 MB, so the hosting's upload limits do not need changing. Use a computer, not a phone, for this. The original file is not uploaded.

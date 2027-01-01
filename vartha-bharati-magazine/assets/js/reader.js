@@ -299,7 +299,7 @@ zoomBox.onpointerdown = (e) => {
 };
 
 /* ---------- other controls ---------- */
-$('issue').onchange = (e) => (location.href = e.target.value);
+$('issue')?.addEventListener('change', (e) => (location.href = e.target.value));
 
 const page = document.documentElement;
 const enter = page.requestFullscreen || page.webkitRequestFullscreen;

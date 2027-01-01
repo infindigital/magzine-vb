@@ -22,14 +22,17 @@ vbm_page_start( 'vbm-reader' );
 ?>
 <header class="top">
 	<a class="logo" href="<?php echo esc_url( $library ); ?>"><img src="<?php echo esc_url( vbm_logo_url() ); ?>" alt="ವಾರ್ತಾಭಾರತಿ"></a>
-	<h1><?php echo esc_html( $issue['title'] ); ?></h1>
-	<label class="pick"><span class="sr"><?php echo esc_html( vbm_s( 'pick_year' ) ); ?></span>
+	<?php $all = vbm_issues(); ?>
+	<h1<?php echo count( $all ) > 1 ? ' class="sr"' : ''; ?>><?php echo esc_html( $issue['title'] ); ?></h1>
+	<?php if ( count( $all ) > 1 ) : ?>
+	<label class="pick"><span class="sr"><?php echo esc_html( vbm_s( 'pick' ) ); ?></span>
 		<select id="issue">
-			<?php foreach ( vbm_issues() as $other ) : ?>
-			<option value="<?php echo esc_url( $other['url'] ); ?>"<?php selected( $other['id'], $issue['id'] ); ?>><?php echo esc_html( $other['year'] ); ?></option>
+			<?php foreach ( $all as $other ) : ?>
+			<option value="<?php echo esc_url( $other['url'] ); ?>"<?php selected( $other['id'], $issue['id'] ); ?>><?php echo esc_html( $other['title'] ); ?></option>
 			<?php endforeach; ?>
 		</select>
 	</label>
+	<?php endif; ?>
 	<a class="icon" href="<?php echo esc_url( $library ); ?>" aria-label="<?php echo esc_attr( vbm_s( 'all' ) ); ?>" title="<?php echo esc_attr( vbm_s( 'all' ) ); ?>"><?php echo vbm_icon( 'close' ); // phpcs:ignore ?></a>
 </header>
 <?php if ( $locked ) : ?>

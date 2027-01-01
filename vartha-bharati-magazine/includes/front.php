@@ -63,7 +63,6 @@ add_action(
 		}
 		wp_enqueue_style( 'vbm', VBM_URL . 'assets/css/magazine.css', array(), VBM_VERSION );
 		if ( 'library' === $view ) {
-			wp_enqueue_script( 'vbm-library', VBM_URL . 'assets/js/library.js', array(), VBM_VERSION, true );
 		}
 	},
 	999
@@ -142,7 +141,7 @@ function vbm_top() {
 }
 
 function vbm_foot() {
-	echo '<footer class="foot">© ' . esc_html( wp_date( 'Y' ) ) . ' ವಾರ್ತಾಭಾರತಿ</footer>';
+	echo '<footer class="foot">© ವಾರ್ತಾಭಾರತಿ</footer>';
 }
 
 function vbm_page_end() {
