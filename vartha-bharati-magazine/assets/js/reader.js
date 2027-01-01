@@ -619,7 +619,7 @@ async function makeShot() {
 		out.width = out.height = 0;
 		if (!blob) throw new Error('No picture');
 		if (!cropping) return; // cancelled meanwhile
-		showShot(blob, `vartha-bharati-page-${pages.map((p) => p.i + 1).join('-')}.jpg`);
+		showShot(blob, `magazine-page-${pages.map((p) => p.i + 1).join('-')}.jpg`);
 		endCrop();
 	} catch (e) {
 		console.error(e);

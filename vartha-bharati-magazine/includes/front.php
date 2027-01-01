@@ -124,7 +124,7 @@ function vbm_top() {
 	$library  = $settings['front'] ? home_url( '/' ) : get_post_type_archive_link( VBM_TYPE );
 	?>
 <header class="top">
-	<a class="logo" href="<?php echo esc_url( $library ); ?>"><img src="<?php echo esc_url( vbm_logo_url() ); ?>" alt="ವಾರ್ತಾಭಾರತಿ"></a>
+	<a class="logo" href="<?php echo esc_url( $library ); ?>"><?php echo vbm_logo(); // phpcs:ignore ?></a>
 	<nav class="links">
 		<?php
 		if ( has_nav_menu( 'vbm' ) ) {
@@ -141,7 +141,7 @@ function vbm_top() {
 }
 
 function vbm_foot() {
-	echo '<footer class="foot">© ವಾರ್ತಾಭಾರತಿ</footer>';
+	echo '<footer class="foot">© ' . esc_html( vbm_name() ) . '</footer>';
 }
 
 function vbm_page_end() {

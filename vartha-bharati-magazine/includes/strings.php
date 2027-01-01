@@ -9,9 +9,9 @@ function vbm_strings() {
 	return apply_filters(
 		'vbm_strings',
 		array(
-			'heading'    => 'ವಾರ್ತಾಭಾರತಿ ವಿಶೇಷಾಂಕ',
+			'heading'    => vbm_name() . ' ವಿಶೇಷಾಂಕ',
 			'read'       => 'ವಿಶೇಷಾಂಕ ಓದಲು ಕ್ಲಿಕ್ ಮಾಡಿ',
-			'annual'     => '\'ವಾರ್ತಾಭಾರತಿ\' %dನೇ ವಾರ್ಷಿಕ ವಿಶೇಷಾಂಕ',
+			'annual'     => '\'' . vbm_name() . '\' {number}ನೇ ವಾರ್ಷಿಕ ವಿಶೇಷಾಂಕ',
 			'pick'       => 'ವಿಶೇಷಾಂಕ ಆಯ್ಕೆ ಮಾಡಿ',
 			'all'        => 'ಎಲ್ಲ ವಿಶೇಷಾಂಕಗಳು',
 			'home'       => 'ಮುಖ್ಯ ಜಾಲತಾಣ',

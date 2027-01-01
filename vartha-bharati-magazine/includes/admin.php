@@ -198,6 +198,7 @@ add_action(
 				'sanitize_callback' => function ( $in ) {
 					$in = is_array( $in ) ? $in : array();
 					return array(
+						'name'     => sanitize_text_field( $in['name'] ?? '' ),
 						'logo'     => esc_url_raw( $in['logo'] ?? '' ),
 						'sound'    => esc_url_raw( $in['sound'] ?? '' ),
 						'home'     => esc_url_raw( $in['home'] ?? '' ) ?: home_url( '/' ),
@@ -219,10 +220,13 @@ function vbm_settings_page() {
 		<form method="post" action="options.php">
 			<?php settings_fields( 'vbm' ); ?>
 			<table class="form-table" role="presentation">
+				<tr><th><label for="vbm-name">Name</label></th><td>
+					<input type="text" class="regular-text" id="vbm-name" name="vbm_settings[name]" value="<?php echo esc_attr( $s['name'] ); ?>" placeholder="ವಾರ್ತಾಭಾರತಿ">
+					<p class="description">For another publication, type its name. It is used at the bottom of the page, in headings and in shared links. Choose its logo below.</p></td></tr>
 				<tr><th><label for="vbm-logo">Logo</label></th><td>
 					<input type="url" class="regular-text" id="vbm-logo" name="vbm_settings[logo]" value="<?php echo esc_attr( $s['logo'] ); ?>">
 					<button type="button" class="button" data-vbm-pick="image" data-for="vbm-logo">Choose picture</button>
-					<p class="description">Leave empty to use the built-in Vartha Bharati logo. A PNG at least 620 pixels wide with a transparent background looks sharpest.</p></td></tr>
+					<p class="description">Leave empty to use the built-in Vartha Bharati logo, or the name above in plain letters. A PNG at least 620 pixels wide with a transparent background looks sharpest.</p></td></tr>
 				<tr><th><label for="vbm-sound">Page-turning sound</label></th><td>
 					<input type="url" class="regular-text" id="vbm-sound" name="vbm_settings[sound]" value="<?php echo esc_attr( $s['sound'] ); ?>">
 					<button type="button" class="button" data-vbm-pick="audio" data-for="vbm-sound">Choose sound</button>

@@ -41,6 +41,7 @@ function vbm_settings() {
 	return wp_parse_args(
 		get_option( 'vbm_settings', array() ),
 		array(
+			'name'     => '',
 			'logo'     => '',
 			'sound'    => '',
 			'home'     => home_url( '/' ),
@@ -48,6 +49,20 @@ function vbm_settings() {
 			'front'    => defined( 'VBM_THEME' ) ? 1 : 0,
 		)
 	);
+}
+
+/** The publication's name. */
+function vbm_name() {
+	$settings = vbm_settings();
+	return $settings['name'] ? $settings['name'] : 'ವಾರ್ತಾಭಾರತಿ';
+}
+
+/** The logo picture, or the name in letters when another publication has not chosen a logo yet. */
+function vbm_logo() {
+	$settings = vbm_settings();
+	return $settings['name'] && ! $settings['logo']
+		? '<b>' . esc_html( $settings['name'] ) . '</b>'
+		: '<img src="' . esc_url( vbm_logo_url() ) . '" alt="' . esc_attr( vbm_name() ) . '">';
 }
 
 function vbm_logo_url() {
@@ -58,7 +73,7 @@ function vbm_logo_url() {
 /** Readers see "24th Year Annual Issue" in Kannada. Any other name is shown as typed. */
 function vbm_title( $title ) {
 	return preg_match( '/^\s*(\d+)\s*(?:st|nd|rd|th)\s+(?:year\s+)?annual\s+(?:special\s+)?issue\s*$/i', $title, $m )
-		? sprintf( vbm_s( 'annual' ), $m[1] )
+		? str_replace( '{number}', $m[1], vbm_s( 'annual' ) )
 		: $title;
 }
 

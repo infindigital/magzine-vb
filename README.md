@@ -27,7 +27,7 @@ Magazines > Add magazine: type the name and year, choose the PDF, publish. The c
 
 ## Change things
 
-- Magazines > Settings: logo, page-turning sound, main website link, download button, and using the magazine page as the home page (for a site such as `magazine.example.com`).
+- Magazines > Settings: name of the publication, logo, page-turning sound, main website link, download button, and using the magazine page as the home page (for a site such as `magazine.example.com`).
 - Readers can crop part of a page with the crop button, then save or share it as a picture.
 - Kannada wording: `includes/strings.php`.
 - Colours: the first lines of `assets/css/magazine.css`.

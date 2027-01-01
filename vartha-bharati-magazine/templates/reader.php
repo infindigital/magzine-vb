@@ -27,7 +27,7 @@ $button   = function ( $id, $icon, $label, $attrs = '' ) {
 vbm_page_start( 'vbm-reader' );
 ?>
 <header class="top">
-	<a class="logo" href="<?php echo esc_url( $library ); ?>"><img src="<?php echo esc_url( vbm_logo_url() ); ?>" alt="ವಾರ್ತಾಭಾರತಿ"></a>
+	<a class="logo" href="<?php echo esc_url( $library ); ?>"><?php echo vbm_logo(); // phpcs:ignore ?></a>
 	<?php $all = vbm_issues(); ?>
 	<h1<?php echo count( $all ) > 1 ? ' class="sr"' : ''; ?>><?php echo esc_html( $issue['title'] ); ?></h1>
 	<?php if ( count( $all ) > 1 ) : ?>
