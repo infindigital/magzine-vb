@@ -1,10 +1,11 @@
-// The flipbook. PDF pages are drawn to images only when they are about to be seen, so long magazines open fast.
+// The flipbook. It shows the page pictures made when the magazine was uploaded (cfg.pages). Without them, or when a
+// page is enlarged beyond them, pages are drawn here from the PDF, only as they are needed.
 const cfg = window.VBM;
 const $ = (id) => document.getElementById(id);
 const stage = $('stage'), desk = $('desk'), zoomBox = $('zoom'), seek = $('seek');
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 
-let doc, flip, book, total, ratio; // ratio = page width / height
+let flip, book, total, ratio; // ratio = page width / height
 let leaves = [];                   // one element per page
 let at = 0;                        // first page on show, counted from 0
 let single = false;                // one page at a time (phones held upright)
@@ -59,21 +60,33 @@ $('sound').onclick = () => {
 showSound();
 
 /* ---------- drawing pages ---------- */
+const PICTURE = 1440;     // width of the ready-made pictures
 const drawn = new Map();  // page -> { url, width }
 const thumbs = new Map(); // page -> element waiting for its picture
 const failed = new Set();
-let drawing = null;
+const going = new Set();  // pages being fetched or drawn now
+const readyMade = (i, kind = 'p') => `${cfg.pages.base}${kind}${i + 1}.${cfg.pages.ext}`;
 
-const sharp = () => Math.min(1700, Math.round(pageW * Math.min(2, Math.max(1.5, devicePixelRatio || 1))));
+const sharp = () => Math.min(1800, Math.round(pageW * clamp(devicePixelRatio || 1, 1.5, 3)));
+
+// Drawing waits while a page is turning, otherwise the turn stutters on phones.
+let turning = false, rested = [];
+const rest = () => (turning ? new Promise((r) => rested.push(r)) : Promise.resolve());
+function setTurning(on) {
+	turning = on;
+	if (!on) rested.splice(0).forEach((r) => r());
+}
 
 async function paint(i, width) {
-	const page = await doc.getPage(i + 1);
+	const page = await (await pdf()).getPage(i + 1);
 	const base = page.getViewport({ scale: 1 });
 	const viewport = page.getViewport({ scale: width / base.width });
 	const canvas = document.createElement('canvas');
 	canvas.width = Math.round(viewport.width);
 	canvas.height = Math.round(viewport.height);
-	await page.render({ canvas, canvasContext: canvas.getContext('2d', { alpha: false }), viewport }).promise;
+	const task = page.render({ canvas, canvasContext: canvas.getContext('2d', { alpha: false }), viewport });
+	task.onContinue = (carryOn) => (turning ? rest().then(carryOn) : carryOn());
+	await task.promise;
 	page.cleanup();
 	return canvas;
 }
@@ -84,57 +97,81 @@ const toUrl = (canvas) => new Promise((done) => canvas.toBlob((b) => {
 }, 'image/jpeg', 0.9));
 
 function near() {
-	const order = [0, 1, 2, 3, -1, -2, 4, 5, -3, -4, 6, 7];
+	const order = [0, 1, 2, 3, -1, -2, 4, 5, -3, -4, ...(single ? [] : [6, 7])];
 	return order.map((d) => at + d).filter((i) => i >= 0 && i < total);
 }
 
 function nextJob() {
 	const width = sharp();
-	const i = near().find((n) => !failed.has(n) && !(drawn.get(n)?.width >= width * 0.8));
+	const i = near().find((n) => !failed.has(n) && !going.has(n) && !(drawn.get(n)?.width >= width * 0.8));
 	if (i !== undefined) return { i, width };
-	for (const t of thumbs.keys()) if (!failed.has(t)) return { i: t, width: 260, thumb: true };
+	for (const t of thumbs.keys()) if (!failed.has(t) && !going.has(t)) return { i: t, width: 260, thumb: true };
 }
 
-function pump() {
-	drawing ??= (async () => {
-		for (let job; (job = nextJob());) {
-			try {
-				await draw(job);
-			} catch (e) {
+let working = 0;
+async function pump() {
+	// Pictures are fetched three at a time; drawing from the PDF is one at a time.
+	while (working < (cfg.pages ? 3 : 1)) {
+		const job = nextJob();
+		if (!job) return;
+		working++;
+		going.add(job.i);
+		draw(job)
+			.catch((e) => {
 				failed.add(job.i);
 				console.error('Page', job.i + 1, e);
-			}
-		}
-	})().finally(() => (drawing = null));
-	return drawing;
+			})
+			.finally(() => {
+				working--;
+				going.delete(job.i);
+				pump();
+			});
+	}
+}
+
+async function load(url) {
+	const img = new Image();
+	img.decoding = 'async';
+	img.alt = '';
+	img.src = url;
+	await img.decode();
+	return img;
 }
 
 async function draw({ i, width, thumb }) {
-	const url = await toUrl(await paint(i, width));
-	const img = new Image();
-	img.src = url;
-	img.alt = '';
-	await img.decode().catch(() => {});
+	let url, img;
+	if (cfg.pages && !thumb) {
+		url = readyMade(i);
+		img = await load(url).catch(() => load(url)).catch(() => null);
+		width = Infinity; // nothing sharper to fetch
+	}
+	if (!img) {
+		await rest();
+		url = await toUrl(await paint(i, thumb ? width : sharp()));
+		img = await load(url);
+	}
 	if (thumb) {
 		thumbs.get(i)?.append(img);
 		thumbs.delete(i);
 		return;
 	}
+	if (drawn.has(i)) await rest();
 	const old = drawn.get(i);
 	leaves[i].firstChild.replaceChildren(img);
 	drawn.set(i, { url, width });
-	if (old) setTimeout(() => URL.revokeObjectURL(old.url), 2000); // a turning page may still be showing it
+	if (old) setTimeout(() => free(old.url), 2000); // a turning page may still be showing it
 	for (const [n, { url: far }] of drawn) {
-		if (Math.abs(n - at) < 24) continue;
+		if (Math.abs(n - at) < (single ? 8 : 14)) continue;
 		leaves[n].firstChild.textContent = n + 1;
-		URL.revokeObjectURL(far);
+		free(far);
 		drawn.delete(n);
 	}
 }
+const free = (url) => url.startsWith('blob:') && URL.revokeObjectURL(url);
 
 /* ---------- layout ---------- */
-// The library hurries small pages; this makes a turn last about 1.1 seconds on every screen.
-const turnTime = () => 1100 * (1000 / Math.min(1000, pageW * 2));
+// The library hurries small pages; this makes a turn last about 1.1 seconds, and 0.8 on a phone.
+const turnTime = () => (single ? 800 : 1100) * (1000 / Math.min(1000, pageW * 2));
 
 function layout() {
 	const w = desk.clientWidth - 24, h = desk.clientHeight - 24;
@@ -166,6 +203,7 @@ function settle(i) {
 	book.style.setProperty('--r', (closedBack(i) ? 0 : Math.round(thick * (1 - done))) + 'px');
 }
 
+let turns = 0;
 function arrived(i) {
 	at = i;
 	settle(i);
@@ -178,6 +216,8 @@ function arrived(i) {
 	$('next').disabled = pages.at(-1) === total;
 	history.replaceState(null, '', i ? '#p' + pages[0] : location.pathname + location.search);
 	pump();
+	// Someone who reads on will soon enlarge a page; have the PDF open by then.
+	if (cfg.pages && ++turns === 3 && !navigator.connection?.saveData) setTimeout(() => rest().then(pdf).catch(() => {}), 1500);
 }
 
 /* ---------- turning ---------- */
@@ -191,8 +231,7 @@ async function goTo(i) {
 	if (zoom) {
 		rustle();
 		flip.turnToPage(i);
-		if (zoom) drawZoom(true);
-		return;
+		return drawZoom(true);
 	}
 	const far = Math.abs(i - at) > 2;
 	if (far) {
@@ -236,7 +275,7 @@ function watchSwipes() {
 		from = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null;
 	}, { capture: true, passive: true });
 	book.addEventListener('touchend', (e) => {
-		if (!from || visualViewport?.scale > 1.05) return; // pinched in: the finger is moving the view
+		if (!from || zoom) return;
 		const t = e.changedTouches[0], dx = t.clientX - from.x, dy = t.clientY - from.y;
 		from = null;
 		if (Math.abs(dx) > 30 && Math.abs(dx) > Math.abs(dy)) step(dx < 0 ? 1 : -1);
@@ -244,43 +283,139 @@ function watchSwipes() {
 }
 
 /* ---------- zoom ---------- */
-const levels = [1, 1.7, 2.6, 3.8];
-let zoom = 0, zoomRun = 0;
+const levels = [1.7, 2.6, 3.8], MOST = 5;
+let zoom = 0; // how many times larger than the page on screen; 0 = not enlarged
+let tiles = []; // { i, el, page, task, area } for each enlarged page
 
-function setZoom(z) {
-	zoom = clamp(z, 0, levels.length - 1);
+/** Enlarge, keeping the spot under `point` (by default the middle of the view) where it is. */
+function setZoom(z, point, settled = true) {
+	const was = zoom;
+	zoom = z < 1.05 && settled ? 0 : Math.min(z, MOST);
 	$('zoomout').disabled = !zoom;
-	$('zoomin').disabled = zoom === levels.length - 1;
+	$('zoomin').disabled = zoom >= levels.at(-1);
 	zoomBox.hidden = !zoom;
-	zoom ? drawZoom() : zoomBox.replaceChildren();
+	if (!zoom) return dropTiles();
+	if (!was) return drawZoom(!point, point);
+	const view = zoomBox.getBoundingClientRect(), row = zoomBox.firstChild;
+	point ??= { x: view.left + view.width / 2, y: view.top + view.height / 2 };
+	const a = row.getBoundingClientRect(), x = (point.x - a.left) / a.width, y = (point.y - a.top) / a.height;
+	tiles.forEach(({ el }) => sizeTile(el));
+	const b = row.getBoundingClientRect();
+	zoomBox.scrollBy(b.left + x * b.width - point.x, b.top + y * b.height - point.y);
+	if (settled) sharpen();
+}
+const sizeTile = (el) => (el.style.cssText = `width:${pageW * zoom}px;height:${(pageW * zoom) / ratio}px`);
+
+function dropTiles() {
+	tiles.forEach(({ task, page }) => { task?.cancel(); page?.cleanup(); });
+	tiles = [];
+	zoomBox.replaceChildren();
 }
 
-async function drawZoom(top) {
-	const run = ++zoomRun;
-	const mid = top || !zoomBox.firstChild
+/** Show the pages on view enlarged: first the picture at hand, then the part in view drawn sharp from the PDF. */
+function drawZoom(top, point) {
+	const old = zoomBox.firstChild;
+	const mid = top || !old
 		? [0.5, 0]
 		: [(zoomBox.scrollLeft + zoomBox.clientWidth / 2) / zoomBox.scrollWidth, (zoomBox.scrollTop + zoomBox.clientHeight / 2) / zoomBox.scrollHeight];
-	const w = Math.round(pageW * levels[zoom]);
+	const page = book.getBoundingClientRect();
+	dropTiles();
 	const row = document.createElement('div');
-	const pages = pair(at).map((i) => {
+	tiles = pair(at).map((i) => {
 		const el = document.createElement('div');
 		el.className = 'z';
-		el.style.cssText = `width:${w}px;height:${Math.round(w / ratio)}px`;
-		if (drawn.has(i)) el.append(Object.assign(new Image(), { src: drawn.get(i).url, alt: '' }));
+		sizeTile(el);
+		const url = drawn.get(i)?.url ?? (cfg.pages && readyMade(i));
+		if (url) el.append(Object.assign(new Image(), { src: url, alt: '' }));
 		row.append(el);
-		return [i, el];
+		return { i, el };
 	});
 	zoomBox.replaceChildren(row);
-	zoomBox.scrollTo(mid[0] * zoomBox.scrollWidth - zoomBox.clientWidth / 2, mid[1] * zoomBox.scrollHeight - zoomBox.clientHeight / 2);
-	for (const [i, el] of pages) {
-		// Stay under the canvas size phones can hold (about 16 million pixels).
-		const canvas = await paint(i, Math.min(w * Math.min(2, devicePixelRatio || 1), Math.sqrt(15e6 * ratio))).catch(() => null);
-		if (run !== zoomRun || !zoom) return;
-		if (canvas) el.replaceChildren(canvas);
+	if (point) {
+		const r = row.getBoundingClientRect();
+		const x = clamp((point.x - page.left) / page.width, 0, 1), y = clamp((point.y - page.top) / page.height, 0, 1);
+		zoomBox.scrollBy(r.left + x * r.width - point.x, r.top + y * r.height - point.y);
+	} else {
+		zoomBox.scrollTo(mid[0] * zoomBox.scrollWidth - zoomBox.clientWidth / 2, mid[1] * zoomBox.scrollHeight - zoomBox.clientHeight / 2);
+	}
+	sharpen();
+}
+
+let soon;
+function sharpen() {
+	clearTimeout(soon);
+	soon = setTimeout(() => tiles.forEach((t) => sharpenTile(t).catch((e) => e?.name === 'RenderingCancelledException' || console.warn('Sharper page', t.i + 1, e))), 120);
+}
+zoomBox.addEventListener('scroll', sharpen, { passive: true });
+
+// Only the part in view is drawn, so it is as sharp as the screen at any size without running out of memory.
+async function sharpenTile(tile) {
+	if (pinch || !zoom) return;
+	const w = pageW * zoom, h = w / ratio, dots = Math.min(3, devicePixelRatio || 1), seenAt = zoom;
+	if (w * dots <= (drawn.get(tile.i)?.width === Infinity ? PICTURE : drawn.get(tile.i)?.width ?? 0) * 1.1) return tile.canvas?.remove();
+	const view = zoomBox.getBoundingClientRect(), box = tile.el.getBoundingClientRect();
+	const inView = [view.left - box.left, view.top - box.top, view.right - box.left, view.bottom - box.top];
+	const within = (pad) => [
+		clamp(inView[0] - pad, 0, w), clamp(inView[1] - pad, 0, h), clamp(inView[2] + pad, 0, w), clamp(inView[3] + pad, 0, h),
+	].map(Math.round);
+	const need = within(0), area = within(Math.min(view.width, view.height) * 0.25);
+	if (need[2] - need[0] < 2 || need[3] - need[1] < 2) return;
+	const old = tile.area;
+	if (old && tile.at === seenAt && need[0] >= old[0] && need[1] >= old[1] && need[2] <= old[2] && need[3] <= old[3]) return;
+	tile.task?.cancel();
+	tile.area = area;
+	tile.at = seenAt;
+	try {
+		tile.page ??= await (await pdf()).getPage(tile.i + 1);
+		if (!tiles.includes(tile) || tile.area !== area) return;
+		const wide = area[2] - area[0], high = area[3] - area[1];
+		const density = Math.min(dots, Math.sqrt(15e6 / (wide * high))); // phones hold about 16 million pixels
+		const canvas = document.createElement('canvas');
+		canvas.width = Math.round(wide * density);
+		canvas.height = Math.round(high * density);
+		const scale = (w * density) / tile.page.getViewport({ scale: 1 }).width;
+		const viewport = tile.page.getViewport({ scale, offsetX: -area[0] * density, offsetY: -area[1] * density });
+		tile.task = tile.page.render({ canvas, canvasContext: canvas.getContext('2d', { alpha: false }), viewport });
+		await tile.task.promise;
+		if (!tiles.includes(tile) || tile.area !== area) return;
+		// In percent, so that it grows with the page during the next pinch.
+		canvas.style.cssText = `inset:auto;left:${(area[0] / w) * 100}%;top:${(area[1] / h) * 100}%;width:${(wide / w) * 100}%;height:${(high / h) * 100}%`;
+		tile.el.append(canvas);
+		if (tile.canvas) { tile.canvas.remove(); tile.canvas.width = tile.canvas.height = 0; }
+		tile.canvas = canvas;
+	} catch (e) {
+		if (tile.area === area) tile.area = null;
+		throw e;
 	}
 }
-$('zoomin').onclick = () => setZoom(zoom + 1);
-$('zoomout').onclick = () => setZoom(zoom - 1);
+$('zoomin').onclick = () => setZoom(levels.find((l) => l > zoom + 0.05) ?? levels.at(-1));
+$('zoomout').onclick = () => setZoom(levels.findLast((l) => l < zoom - 0.05) ?? 0);
+
+// Two fingers. The browser's own pinch would only stretch the picture on screen and blur it.
+let pinch = null;
+const fingers = (e) => {
+	const [a, b] = e.touches;
+	return { gap: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 };
+};
+stage.addEventListener('touchstart', (e) => {
+	if (e.touches.length !== 2 || turning) return;
+	e.preventDefault();
+	pinch = { ...fingers(e), from: zoom || 1 };
+}, { capture: true, passive: false });
+stage.addEventListener('touchmove', (e) => {
+	if (!pinch || e.touches.length !== 2) return;
+	if (e.cancelable) e.preventDefault();
+	const now = fingers(e);
+	setZoom(clamp((pinch.from * now.gap) / pinch.gap, 1, MOST), now, false);
+}, { capture: true, passive: false });
+for (const type of ['touchend', 'touchcancel']) {
+	stage.addEventListener(type, () => {
+		if (!pinch) return;
+		pinch = null;
+		if (zoom) setZoom(zoom);
+	}, { capture: true });
+}
+document.addEventListener('gesturestart', (e) => e.preventDefault()); // older iPhones
 
 // Drag with the mouse to move around; touch screens scroll by themselves.
 zoomBox.onpointerdown = (e) => {
@@ -320,15 +455,18 @@ const seen = new IntersectionObserver((entries) => {
 }, { root: grid, rootMargin: '200px' });
 $('thumbs').onclick = () => {
 	if (!grid.firstChild) {
+		const all = document.createDocumentFragment();
 		for (let i = 0; i < total; i++) {
 			const b = document.createElement('button');
 			b.type = 'button';
 			b.dataset.i = i;
 			b.innerHTML = `<span style="aspect-ratio:${ratio}"></span>${i + 1}`;
 			b.setAttribute('aria-label', `${cfg.page} ${i + 1}`);
-			grid.append(b);
-			seen.observe(b);
+			all.append(b);
+			if (cfg.pages) b.firstChild.append(Object.assign(new Image(), { loading: 'lazy', decoding: 'async', alt: '', src: readyMade(i, 't') }));
+			else seen.observe(b);
 		}
+		grid.append(all);
 	}
 	grid.querySelectorAll('[aria-current]').forEach((b) => b.removeAttribute('aria-current'));
 	pair(at).forEach((i) => grid.children[i].setAttribute('aria-current', 'true'));
@@ -391,8 +529,10 @@ let lost; // called when a part cannot be fetched at all
 const gone = new Promise((_, no) => (lost = no));
 gone.catch(() => {});
 
-/* ---------- start ---------- */
-async function open() {
+let opened;
+/** The PDF itself, opened when first needed. */
+const pdf = () => (opened ??= openPdf().catch((e) => { opened = null; throw e; }));
+async function openPdf() {
 	const opening = part(0, PART, 2).catch(() => null); // starts while the PDF library is still loading
 	const pdfjs = await import(`${cfg.pdfjs}pdf.min.js?ver=${cfg.ver}`);
 	pdfjs.GlobalWorkerOptions.workerSrc = `${cfg.pdfjs}pdf.worker.min.js?ver=${cfg.ver}`;
@@ -410,10 +550,19 @@ async function open() {
 	task.onProgress = ({ loaded, total: size }) => {
 		if (size && loaded / size > 0.1) progress(loaded / size); // only when the whole file is on its way
 	};
-	doc = await Promise.race([task.promise, gone]);
-	total = doc.numPages;
-	const first = (await doc.getPage(1)).getViewport({ scale: 1 });
-	ratio = first.width / first.height;
+	return Promise.race([task.promise, gone]);
+}
+
+/* ---------- start ---------- */
+async function open() {
+	if (cfg.pages) {
+		({ total, ratio } = cfg.pages);
+	} else {
+		const doc = await pdf();
+		total = doc.numPages;
+		const first = (await doc.getPage(1)).getViewport({ scale: 1 });
+		ratio = first.width / first.height;
+	}
 
 	book = document.createElement('div');
 	book.id = 'book';
@@ -438,6 +587,7 @@ async function open() {
 	flip.getSettings().minWidth = single ? 1e5 : 1;
 	flip.on('flip', ({ data }) => arrived(data));
 	flip.on('changeState', ({ data }) => {
+		setTurning(data !== 'read');
 		if (data === 'flipping' || data === 'user_fold') rustle();
 		if (data === 'flipping') {
 			const back = flip.getRender().getDirection() === 1;

@@ -28,7 +28,7 @@
 
 	/** Run one job at a time; saving or leaving half-way would lose the file. */
 	async function busy(job) {
-		const buttons = ['publish', 'save-post', 'vbm-upload', 'vbm-pick-pdf', 'vbm-pick-cover'].map($).filter(Boolean);
+		const buttons = ['publish', 'save-post', 'vbm-fast-make', 'vbm-upload', 'vbm-pick-pdf', 'vbm-pick-cover'].map($).filter(Boolean);
 		buttons.forEach((b) => (b.disabled = true));
 		addEventListener('beforeunload', stay);
 		try {
@@ -64,13 +64,19 @@
 		});
 	}
 
-	async function picture(doc, number, width, quality) {
-		const page = await doc.getPage(number);
-		const size = page.getViewport({ scale: 1 });
-		const viewport = page.getViewport({ scale: width / size.width });
+	/** One page drawn on a canvas. */
+	async function sheet(page, width) {
+		const viewport = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width });
 		const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(viewport.width), height: Math.round(viewport.height) });
 		// "print" keeps drawing when the editor switches to another tab.
 		await page.render({ canvas, canvasContext: canvas.getContext('2d', { alpha: false }), viewport, intent: 'print' }).promise;
+		return canvas;
+	}
+
+	async function picture(doc, number, width, quality) {
+		const page = await doc.getPage(number);
+		const size = page.getViewport({ scale: 1 });
+		const canvas = await sheet(page, width);
 		const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', quality));
 		const made = { blob, w: canvas.width, h: canvas.height, points: [size.width, size.height] };
 		canvas.width = canvas.height = 0;
@@ -231,6 +237,101 @@
 		say(`PDF ready, ${pages} pages${note}. ${cover} Press Publish to save.`);
 	}
 
+	/* ---------- fast pages ---------- */
+	const FAST_PX = 1440, THUMB_PX = 260; // FAST_PX is also PICTURE in reader.js
+	const fast = (text, part) => {
+		$('vbm-fast-status').textContent = text;
+		$('vbm-fast-progress').hidden = part === undefined;
+		$('vbm-fast-progress').value = part || 0;
+	};
+	const encode = (canvas, type) => new Promise((r) => canvas.toBlob(r, type, type === 'image/webp' ? 0.8 : 0.84));
+
+	async function ask(action, fields) {
+		for (let tries = 0; ; tries++) {
+			const form = new FormData();
+			for (const [k, v] of Object.entries({ action, nonce: cfg.token, ...fields })) form.append(k, v);
+			const reply = await post(form, () => {});
+			if (reply.answer?.success) return reply.answer.data;
+			if (tries >= 5 || reply.status === 403 || reply.status === 507) throw new Error(reply.answer?.data || explain(reply));
+			await wait(1000 * 2 ** tries);
+		}
+	}
+
+	/** source: the file on this computer, or the address of the PDF on the website. */
+	async function makeFast(id, source) {
+		$('vbm-fast').hidden = false;
+		try {
+			fast('Opening the PDF…');
+			let doc = await openPdf(source);
+			const total = doc.numPages;
+			const first = (await doc.getPage(1)).getViewport({ scale: 1 });
+			const probe = Object.assign(document.createElement('canvas'), { width: 2, height: 2 });
+			const type = (await encode(probe, 'image/webp'))?.type === 'image/webp' ? 'image/webp' : 'image/jpeg';
+			const { missing } = await ask('vbm_pages_start', { pdf: id, total, ratio: first.width / first.height, ext: type === 'image/webp' ? 'webp' : 'jpg' });
+			const began = Date.now(), sending = new Set();
+			let batch = {}, weight = 0, count = 0, trouble;
+			const flush = () => {
+				if (!count) return;
+				const job = ask('vbm_pages_put', { pdf: id, ...batch }).catch((e) => (trouble = e)).finally(() => sending.delete(job));
+				sending.add(job);
+				[batch, weight, count] = [{}, 0, 0];
+			};
+			for (const [k, n] of missing.entries()) {
+				const left = k > 3 ? Math.ceil(((Date.now() - began) / k) * (missing.length - k) / 60000) : 0;
+				fast(`Page ${n} of ${total}${left > 1 ? `, about ${left} min left` : ''}. Keep this page open.`, (total - missing.length + k) / total);
+				const page = await doc.getPage(n);
+				const canvas = await sheet(page, FAST_PX);
+				const small = Object.assign(document.createElement('canvas'), { width: THUMB_PX, height: Math.round(THUMB_PX * canvas.height / canvas.width) });
+				const pen = small.getContext('2d');
+				pen.imageSmoothingQuality = 'high';
+				pen.drawImage(canvas, 0, 0, small.width, small.height);
+				const [p, t] = [await encode(canvas, type), await encode(small, type)];
+				canvas.width = canvas.height = small.width = small.height = 0;
+				page.cleanup();
+				if (!p || !t) throw new Error(`Page ${n} could not be drawn.`);
+				if (weight + p.size + t.size > cfg.piece * 0.9) flush();
+				batch[`p${n}`] = p;
+				batch[`t${n}`] = t;
+				weight += p.size + t.size;
+				if (++count === 6) flush(); // most servers take at most 20 files at once
+				while (sending.size > 2) await Promise.race(sending);
+				if (trouble) throw trouble;
+				if (k % 15 === 14 && typeof source !== 'string') {
+					await doc.loadingTask.destroy(); // a print file read from disk would pile up in memory
+					doc = await openPdf(source);
+				}
+			}
+			flush();
+			fast('Saving the last pages…', 1);
+			await Promise.all(sending);
+			if (trouble) throw trouble;
+			doc.loadingTask.destroy();
+			const end = await ask('vbm_pages_done', { pdf: id });
+			if (end.missing.length) throw new Error(`${end.missing.length} pages did not arrive.`);
+			$('vbm-fast-state').innerHTML = '<strong>Ready.</strong> Phones and computers load this magazine quickly.';
+			$('vbm-fast-make').hidden = true;
+			fast('');
+			return true;
+		} catch (e) {
+			console.error(e);
+			$('vbm-fast-state').innerHTML = '<strong>Not finished.</strong> The magazine works, but pages turn slowly on phones.';
+			$('vbm-fast-make').hidden = false;
+			fast(`It stopped. ${e.message} Press "Make fast pages" to carry on.`);
+		}
+	}
+	let fastFrom = cfg.pdf; // where to read the chosen PDF from
+	$('vbm-fast-make').onclick = () => busy(() => makeFast($('vbm-pdf').value, fastFrom));
+
+	/** Right after an upload or a choice from the library. */
+	async function afterPdf(pdf, source) {
+		const ready = $('vbm-status').textContent;
+		fastFrom = source;
+		$('vbm-fast-make').hidden = false;
+		say('The PDF is ready. Now making fast pages (see below); please wait before you press Publish.');
+		await makeFast(pdf.id, source);
+		say(ready);
+	}
+
 	/* ---------- buttons ---------- */
 	$('vbm-upload').onclick = () => $('vbm-file').click();
 	$('vbm-file').onchange = () => {
@@ -271,6 +372,7 @@
 		const doc = await openPdf(job.blob);
 		await finish(pdf, doc, job.pages, job.note);
 		doc.loadingTask.destroy();
+		await afterPdf(pdf, job.blob);
 	}
 	$('vbm-again').onclick = () => stopped && busy(() => deliver(stopped));
 	$('vbm-keep').onclick = () => {
@@ -282,6 +384,7 @@
 		say('Making the cover…');
 		const doc = await openPdf(pdf.url);
 		await finish(pdf, doc, doc.numPages);
+		await afterPdf(pdf, pdf.url);
 	}));
 	$('vbm-pick-cover').onclick = () => pick('Choose a cover picture', 'image', (img) => setCover(img.id, img.url));
 })();

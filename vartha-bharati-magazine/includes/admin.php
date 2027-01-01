@@ -50,6 +50,16 @@ function vbm_box( $post ) {
 				<p class="description">Any size works. Files over 40 MB are first made into a lighter version for the web on this computer; your own file is not changed. One magazine page per PDF page, not two pages side by side.</p>
 			</td>
 		</tr>
+		<tr id="vbm-fast"<?php echo $pdf ? '' : ' hidden'; ?>>
+			<th>Fast pages</th>
+			<td>
+				<p id="vbm-fast-state"><?php echo vbm_pages_ready( $pdf ) ? '<strong>Ready.</strong> Phones and computers load this magazine quickly.' : '<strong>Not made yet.</strong> Until then pages turn slowly on phones.'; ?></p>
+				<button type="button" class="button button-primary" id="vbm-fast-make"<?php echo vbm_pages_ready( $pdf ) ? ' hidden' : ''; ?>>Make fast pages</button>
+				<p><progress id="vbm-fast-progress" max="1" value="0" style="width:100%;max-width:420px" hidden></progress></p>
+				<p id="vbm-fast-status" role="status"></p>
+				<p class="description">Makes a picture of every page on this computer and saves it on the website. Use a computer, not a phone. If it stops, press the button again and it carries on.</p>
+			</td>
+		</tr>
 		<tr>
 			<th>Cover</th>
 			<td>
@@ -83,6 +93,7 @@ add_action(
 				'ajax'  => admin_url( 'admin-ajax.php' ),
 				'token' => wp_create_nonce( 'vbm_piece' ),
 				'piece' => vbm_piece_size(),
+				'pdf'   => (string) wp_get_attachment_url( (int) get_post_meta( get_the_ID(), '_vbm_pdf', true ) ),
 			)
 		);
 	}

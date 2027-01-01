@@ -9,6 +9,7 @@ $sounds   = $settings['sound']
 	: array( VBM_URL . 'assets/sound/page-turn-1.mp3', VBM_URL . 'assets/sound/page-turn-2.mp3', VBM_URL . 'assets/sound/page-turn-3.mp3' );
 $config   = array(
 	'pdf'    => $issue['pdf'],
+	'pages'  => $issue['pdf'] ? vbm_pages_ready( (int) get_post_meta( $issue['id'], '_vbm_pdf', true ) ) : null,
 	'pdfjs'  => $vendor . 'pdfjs/',
 	'ver'    => VBM_VERSION,
 	'sounds' => $sounds,
@@ -82,6 +83,6 @@ vbm_page_start( 'vbm-reader' );
 <?php endif; ?>
 <?php
 if ( $locked || ! $issue['pdf'] ) {
-	echo '<script>document.getElementById("issue").onchange=function(){location.href=this.value}</script>';
+	echo '<script>var i=document.getElementById("issue");if(i)i.onchange=function(){location.href=this.value}</script>';
 }
 vbm_page_end();

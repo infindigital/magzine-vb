@@ -22,6 +22,7 @@ Magazines > Add magazine: type the name and year, choose the PDF, publish. The c
 
 - Export the PDF as single pages, not two-page spreads.
 - Any file size works. Files over 40 MB are first turned into a lighter web version in the editor's browser (one 2000 pixel wide JPEG per page), then sent in pieces of up to 4 MB, so the hosting's upload limits do not need changing. Use a computer, not a phone, for this. The original file is not uploaded.
+- After an upload the editor's computer also makes "fast pages": a 1440 pixel picture and a thumbnail of every page, stored in `uploads/vbm-pages/`. The reader shows these, and uses the PDF only to draw enlarged pages sharply. For magazines added before version 1.4.0, open the magazine and press "Make fast pages" once. A 310-page issue took about 110 MB and 3 minutes. They are deleted together with the PDF.
 - The reader downloads a PDF in parts, so long magazines open quickly. This needs a host that supports range requests, which Apache and nginx do by default.
 
 ## Change things
