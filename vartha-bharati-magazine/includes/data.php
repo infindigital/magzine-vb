@@ -45,7 +45,7 @@ function vbm_settings() {
 			'sound'    => '',
 			'home'     => home_url( '/' ),
 			'download' => 1,
-			'front'    => 0,
+			'front'    => defined( 'VBM_THEME' ) ? 1 : 0,
 		)
 	);
 }

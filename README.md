@@ -1,12 +1,18 @@
 # Vartha Bharati Magazine
 
-A WordPress plugin that adds a separate magazine page with a year picker, and a flipbook reader with page-turning animation and sound.
+A magazine page with a year picker, and a flipbook reader with page-turning animation and sound. It comes in two forms with the same features; install one:
+
+- **Theme** (`vartha-bharati-theme`): a complete magazine website. The magazine page is the home page. Use it on a site made only for the magazine, such as `magazine.example.com`.
+- **Plugin** (`vartha-bharati-magazine`): adds the magazine page to a site that keeps its own theme.
 
 ## Install
 
-1. Zip the `vartha-bharati-magazine` folder.
-2. In WordPress, go to Plugins > Add New > Upload Plugin, choose the zip and activate it.
-3. The magazine page is at `https://your-site/magazine/`.
+Run `./build.sh` to make both zips in `dist/`.
+
+- Theme: Appearance > Themes > Add New Theme > Upload Theme, then activate. Add a header menu under Appearance > Menus if you want one.
+- Plugin: Plugins > Add New > Upload Plugin, then activate.
+
+The magazine page is at `https://your-site/magazine/`, and with the theme also at the home page.
 
 If the page says "not found", open Settings > Permalinks and press Save once. Permalinks must not be set to "Plain".
 

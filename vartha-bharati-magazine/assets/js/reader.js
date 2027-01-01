@@ -221,6 +221,23 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('hashchange', () => flip && goTo(+location.hash.slice(2) - 1 || 0));
 
+// Swipes. The library guesses the direction from where a slow swipe has got to, and often guesses wrong,
+// so it never sees the touch; taps still reach it as clicks.
+function watchSwipes() {
+	let from = null;
+	book.addEventListener('touchstart', (e) => {
+		e.stopPropagation();
+		const t = e.touches[0];
+		from = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null;
+	}, { capture: true, passive: true });
+	book.addEventListener('touchend', (e) => {
+		if (!from || visualViewport?.scale > 1.05) return; // pinched in: the finger is moving the view
+		const t = e.changedTouches[0], dx = t.clientX - from.x, dy = t.clientY - from.y;
+		from = null;
+		if (Math.abs(dx) > 30 && Math.abs(dx) > Math.abs(dy)) step(dx < 0 ? 1 : -1);
+	});
+}
+
 /* ---------- zoom ---------- */
 const levels = [1, 1.7, 2.6, 3.8];
 let zoom = 0, zoomRun = 0;
@@ -376,6 +393,7 @@ async function open() {
 		if (data === 'read') heading = null;
 	});
 	flip.loadFromHTML(leaves);
+	watchSwipes();
 	await ready(pair(at));
 	stage.classList.remove('is-loading');
 	new ResizeObserver(layout).observe(desk);

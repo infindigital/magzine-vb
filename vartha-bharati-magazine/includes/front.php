@@ -98,6 +98,32 @@ function vbm_page_start( $class ) {
 	wp_body_open();
 }
 
+/** Header with the logo, the optional menu and the link to the main website. */
+function vbm_top() {
+	$settings = vbm_settings();
+	$library  = $settings['front'] ? home_url( '/' ) : get_post_type_archive_link( VBM_TYPE );
+	?>
+<header class="top">
+	<a class="logo" href="<?php echo esc_url( $library ); ?>"><img src="<?php echo esc_url( vbm_logo_url() ); ?>" alt="ವಾರ್ತಾಭಾರತಿ"></a>
+	<nav class="links">
+		<?php
+		if ( has_nav_menu( 'vbm' ) ) {
+			wp_nav_menu( array( 'theme_location' => 'vbm', 'container' => false, 'depth' => 1 ) );
+		}
+		// No link when the "main website" is this very page.
+		if ( ! $settings['front'] || untrailingslashit( $settings['home'] ) !== untrailingslashit( home_url() ) ) :
+			?>
+		<a href="<?php echo esc_url( $settings['home'] ); ?>"><?php echo esc_html( vbm_s( 'home' ) ); ?></a>
+		<?php endif; ?>
+	</nav>
+</header>
+	<?php
+}
+
+function vbm_foot() {
+	echo '<footer class="foot">© ' . esc_html( wp_date( 'Y' ) ) . ' ವಾರ್ತಾಭಾರತಿ</footer>';
+}
+
 function vbm_page_end() {
 	wp_footer();
 	echo '</body></html>';

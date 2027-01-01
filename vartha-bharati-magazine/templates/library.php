@@ -10,11 +10,8 @@ foreach ( $issues as $issue ) {
 	}
 }
 vbm_page_start( 'vbm-library' );
+vbm_top();
 ?>
-<header class="top">
-	<a class="logo" href="<?php echo esc_url( get_post_type_archive_link( VBM_TYPE ) ); ?>"><img src="<?php echo esc_url( vbm_logo_url() ); ?>" alt="ವಾರ್ತಾಭಾರತಿ"></a>
-	<a class="home" href="<?php echo esc_url( vbm_settings()['home'] ); ?>"><?php echo esc_html( vbm_s( 'home' ) ); ?></a>
-</header>
 <main>
 <section class="hero">
 	<?php if ( $first ) : ?>
@@ -58,6 +55,6 @@ vbm_page_start( 'vbm-library' );
 </section>
 <?php endif; ?>
 </main>
-<footer class="foot">© <?php echo esc_html( wp_date( 'Y' ) ); ?> ವಾರ್ತಾಭಾರತಿ</footer>
 <?php
+vbm_foot();
 vbm_page_end();
