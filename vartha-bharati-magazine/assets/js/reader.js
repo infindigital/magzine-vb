@@ -2,7 +2,6 @@
 const cfg = window.VBM;
 const $ = (id) => document.getElementById(id);
 const stage = $('stage'), desk = $('desk'), zoomBox = $('zoom'), seek = $('seek');
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 
 let doc, flip, book, total, ratio; // ratio = page width / height
@@ -134,6 +133,9 @@ async function draw({ i, width, thumb }) {
 }
 
 /* ---------- layout ---------- */
+// The library hurries small pages; this makes a turn last about 1.1 seconds on every screen.
+const turnTime = () => 1100 * (1000 / Math.min(1000, pageW * 2));
+
 function layout() {
 	const w = desk.clientWidth - 24, h = desk.clientHeight - 24;
 	single = w <= h * 1.05;
@@ -143,6 +145,7 @@ function layout() {
 	book.classList.toggle('single', single);
 	if (flip) {
 		flip.getSettings().minWidth = single ? 1e5 : 1; // this is what makes the library show one page or two
+		flip.getSettings().flippingTime = turnTime();
 		flip.update();
 		settle(at);
 		if (zoom) drawZoom();
@@ -180,10 +183,12 @@ function arrived(i) {
 /* ---------- turning ---------- */
 let heading = null; // page we are turning to, when it was asked for directly
 
-async function goTo(i, animate = true) {
+// The turn plays even when the computer asks for reduced motion: it happens only when the reader asks for it,
+// and many Windows computers have animations off without their owners knowing.
+async function goTo(i) {
 	i = spreadOf(clamp(i, 0, total - 1));
 	if (i === at) return;
-	if (zoom || calm.matches || !animate) {
+	if (zoom) {
 		rustle();
 		flip.turnToPage(i);
 		if (zoom) drawZoom(true);
@@ -380,7 +385,7 @@ async function open() {
 		width: 1000 * ratio, height: 1000, size: 'stretch',
 		minWidth: 1, minHeight: 1, maxWidth: 4000, maxHeight: 6000,
 		autoSize: false, showCover: true, startPage: at,
-		flippingTime: 900, maxShadowOpacity: 0.45, mobileScrollSupport: false,
+		flippingTime: turnTime(), maxShadowOpacity: 0.45, mobileScrollSupport: false,
 	});
 	flip.getSettings().minWidth = single ? 1e5 : 1;
 	flip.on('flip', ({ data }) => arrived(data));
