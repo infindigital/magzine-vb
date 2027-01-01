@@ -105,6 +105,13 @@ function vbm_page_start( $class ) {
 		echo '<title>' . esc_html( wp_get_document_title() ) . '</title>';
 	}
 	wp_head();
+	// The reader's own files: at once in the reader, in spare time on the magazine page.
+	$early = is_singular( VBM_TYPE ) ? 'modulepreload' : 'prefetch';
+	if ( vbm_view() ) {
+		foreach ( array( 'pdf.min.js', 'pdf.worker.min.js' ) as $file ) {
+			printf( '<link rel="%s" href="%s">' . "\n", esc_attr( $early ), esc_url( VBM_URL . 'assets/vendor/pdfjs/' . $file . '?ver=' . VBM_VERSION ) );
+		}
+	}
 	?>
 </head>
 <body <?php body_class( 'vbm ' . $class ); ?>>

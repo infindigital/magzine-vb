@@ -344,12 +344,60 @@ sheet.onclick = (e) => {
 };
 $('retry').onclick = () => location.reload();
 
+/* ---------- fetching the PDF ---------- */
+const PART = 262144;
+const progress = (share) => ($('bar').style.transform = `scaleX(${clamp(share, 0.04, 1)})`);
+
+async function part(from, to, tries = 3) {
+	try {
+		const r = await fetch(cfg.pdf, { headers: { Range: `bytes=${from}-${to - 1}` } });
+		if (r.status !== 206) {
+			r.body?.cancel();
+			throw new Error(`Expected part of the PDF, got status ${r.status}`);
+		}
+		return { bytes: new Uint8Array(await r.arrayBuffer()), total: +r.headers.get('Content-Range')?.split('/')[1] };
+	} catch (e) {
+		if (tries <= 1) throw e;
+		await new Promise((r) => setTimeout(r, 600));
+		return part(from, to, tries - 1);
+	}
+}
+
+/**
+ * Ask for parts of the file outright. PDF.js does so only after seeing an Accept-Ranges header, which proxies
+ * and caches on the way can drop; it then downloads the whole magazine before showing the cover.
+ */
+async function source(pdfjs, opening) {
+	const start = await opening;
+	if (!start?.total) {
+		console.warn('The server does not send parts of files, so the whole PDF has to be downloaded.');
+		return { url: cfg.pdf };
+	}
+	const range = new pdfjs.PDFDataRangeTransport(start.total, start.bytes);
+	let got = start.bytes.length;
+	range.requestDataRange = async (from, to) => {
+		try {
+			const { bytes } = await part(from, to);
+			got += bytes.length;
+			progress(1 - Math.exp(-got / 2.5e6)); // how much is needed is not known in advance
+			range.onDataRange(from, bytes);
+		} catch (e) {
+			lost(e);
+		}
+	};
+	return { range };
+}
+let lost; // called when a part cannot be fetched at all
+const gone = new Promise((_, no) => (lost = no));
+gone.catch(() => {});
+
 /* ---------- start ---------- */
 async function open() {
+	const opening = part(0, PART, 2).catch(() => null); // starts while the PDF library is still loading
 	const pdfjs = await import(`${cfg.pdfjs}pdf.min.js?ver=${cfg.ver}`);
 	pdfjs.GlobalWorkerOptions.workerSrc = `${cfg.pdfjs}pdf.worker.min.js?ver=${cfg.ver}`;
 	const task = pdfjs.getDocument({
-		url: cfg.pdf,
+		...(await source(pdfjs, opening)),
 		cMapUrl: cfg.pdfjs + 'cmaps/',
 		standardFontDataUrl: cfg.pdfjs + 'standard_fonts/',
 		wasmUrl: cfg.pdfjs + 'wasm/',
@@ -357,12 +405,12 @@ async function open() {
 		// Fetch only the parts of the file that are needed.
 		disableAutoFetch: true,
 		disableStream: true,
-		rangeChunkSize: 262144,
+		rangeChunkSize: PART,
 	});
 	task.onProgress = ({ loaded, total: size }) => {
-		if (size) $('bar').style.transform = `scaleX(${clamp(loaded / size, 0.04, 1)})`;
+		if (size && loaded / size > 0.1) progress(loaded / size); // only when the whole file is on its way
 	};
-	doc = await task.promise;
+	doc = await Promise.race([task.promise, gone]);
 	total = doc.numPages;
 	const first = (await doc.getPage(1)).getViewport({ scale: 1 });
 	ratio = first.width / first.height;
